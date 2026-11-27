@@ -17,7 +17,12 @@
 | 핵심 기술 | ScriptableObject, SQLite, Unity Input System, URP, Physics Raycast |
 | 직접 구현·재구성 | 아이템 컨테이너 통합 및 이동 시스템, 재귀 제작 트리·제작 처리, SQLite 저장·복원, RegionGraph 기반 Zone 활성화 최적화 |
 
-[![인터랙티브 코드맵](assets/navigation/code-map-link.svg)](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/)
+<table>
+  <tr>
+    <td><a href="https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/"><img src="assets/navigation/code-map-link.svg" width="420" alt="인터랙티브 코드맵"></a></td>
+    <td><a href="https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#case=item-container"><img src="assets/navigation/gameplay-evidence-link.svg" width="420" alt="아이템 이동 시연"></a></td>
+  </tr>
+</table>
 
 <details>
 <summary>주요 사례 바로가기</summary>
