@@ -24,11 +24,17 @@
   </tr>
 </table>
 
-<details>
-<summary>주요 사례 바로가기</summary>
+## 한 판의 플레이 흐름과 사례
 
-- [서로 다른 저장공간의 아이템 이동 규칙](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#case=item-container)
-- [목표 장비를 위한 재귀 제작 트리](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#case=crafting-tree)
-- [Region 기반 Zone 활성화](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#case=zone-culling)
+```mermaid
+flowchart LR
+    explore["탐험<br/>현재 지역과 주변을 이동"] --> loot["파밍·보관<br/>전리품을 모아 탈출한 뒤 정리"]
+    loot --> craft["제작<br/>목표 장비의 재료를 확인하고 조합"]
+    craft --> explore
+```
 
-</details>
+| 흐름 | 플레이에서 일어나는 일 | 사례 (코드맵) |
+| --- | --- | --- |
+| 01 · 탐험 | 플레이어가 지역을 이동하면 현재 지역과 인접 지역의 맵·몬스터·상자만 활성 상태로 유지합니다. | [Region 기반 Zone 활성화](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#case=zone-culling) |
+| 02 · 파밍·보관 | 탐험에서 얻은 전리품을 인벤토리로 옮기고, 탈출 후 창고에 보관하거나 장비를 교체합니다. | [서로 다른 저장공간의 아이템 이동 규칙](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#case=item-container) |
+| 03 · 제작 | 목표 장비를 선택해 최하위 재료와 보유 수량을 확인하고, 필요한 중간 재료를 순서대로 제작합니다. | [목표 장비를 위한 재귀 제작 트리](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#case=crafting-tree) |
