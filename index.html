@@ -1,139 +1,143 @@
 <!doctype html>
 <html lang="ko">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Escape From Eternal Return Code Map</title>
-    <link rel="stylesheet" href="./style.css?v=20261202-codemap" />
-    <link rel="stylesheet" href="./shield-theme.css?v=20261202-codemap" />
-    <script defer src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-  </head>
-  <body>
-    <header class="topbar">
-      <div>
-        <h1>Escape From Eternal Return Code Map</h1>
-        <p class="project-context">전투·파밍 뒤 탈출해 얻은 전리품을 보관·제작해 다음 탐험을 준비하는 싱글 플레이 익스트랙션 생존 액션 RPG · <a href="https://github.com/SJ97p/EscapeFromEternalReturn-CodeMap#readme">게임 소개는 README에서 보기 →</a></p>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Escape From Eternal Return — 기획 의도에서 구현까지</title>
+  <link rel="stylesheet" href="style.css?v=20261205-parts1" />
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.6/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">팀장 · 전체 플레이 흐름 설계 · 탐험·파밍·보관·제작 구현</p>
+      <h1>Escape From Eternal Return</h1>
+      <p class="project-context">탐험·전투·파밍 뒤 탈출해 얻은 전리품을 보관·제작해 다음 탐험을 준비하는 싱글 플레이 익스트랙션 생존 액션 RPG · <a href="https://github.com/SJ97p/EscapeFromEternalReturn-CodeMap#readme" target="_blank" rel="noreferrer">게임 소개는 README에서 보기 →</a></p>
+    </div>
+    <nav class="toplinks" aria-label="CodeMap navigation and external links">
+      <button class="app-nav is-active" type="button" data-app-view="cases">내가 맡은 파트</button>
+      <a href="https://github.com/SJ97p/EscapeFromEternalReturn-CodeMap" target="_blank" rel="noreferrer">GitHub</a>
+      <button id="theme-toggle" type="button" title="Toggle theme">Black</button>
+    </nav>
+  </header>
+
+  <section id="case-hub" class="case-hub" aria-labelledby="case-hub-title">
+    <div class="case-hub-intro">
+      <p class="eyebrow">전체 플레이 흐름 중 내가 구현한 파트</p>
+      <h2 id="case-hub-title">게임 흐름 순서로 본 내가 맡은 파트</h2>
+      <p>지역을 옮겨 다니며 싸우고 전리품을 모아 탈출하면, 그 전리품을 보관하고 목표 장비로 만들어 다음 탐험에 나섭니다. 파트마다 이 요소를 어떻게 만들면 재밌을지 기획한 내용, 구현, 만들며 생긴 문제를 어떻게 판단해 풀었는지, 그 결과를 순서대로 읽고, 코드는 그 아래에서 확인할 수 있습니다.</p>
+    </div>
+    <div id="case-card-list" class="case-card-list"></div>
+    <div class="case-hub-links">
+      <span class="case-hub-appendix">부록</span>
+      <button type="button" class="text-link-button" data-app-view="systems">전체 시스템 지도 →</button>
+      <button type="button" class="text-link-button" data-app-view="code">전체 코드 →</button>
+    </div>
+  </section>
+
+  <main id="layout" class="layout">
+    <aside class="sidebar">
+      <div class="panel-head">
+        <h2>Explorer</h2>
+        <label class="explorer-search" for="explorer-search">
+          <span class="sr-only">파트·코드 검색</span>
+          <input id="explorer-search" type="search" placeholder="파트·코드 검색..." autocomplete="off" />
+        </label>
       </div>
-      <nav class="top-actions" aria-label="코드맵 탐색">
-        <button class="app-nav-button is-active" type="button" data-app-view="cases">사례로 보기</button>
-        <button class="app-nav-button" type="button" data-app-view="systems">전체 시스템</button>
-        <button class="app-nav-button" type="button" data-app-view="code">전체 코드</button>
-        <a href="https://github.com/SJ97p/EscapeFromEternalReturn-CodeMap" target="_blank" rel="noreferrer">GitHub</a>
-      </nav>
-    </header>
+      <div id="tree" class="tree"></div>
+    </aside>
 
-    <section id="case-hub" class="case-hub" aria-label="사례별 탐색">
-      <div class="case-hub-heading">
-        <h2>주요 사례</h2>
+    <section class="main-panel">
+      <nav id="appendix-bar" class="appendix-bar" aria-label="부록 위치" hidden></nav>
+      <section id="system-map" class="system-map" aria-label="전체 시스템 지도" hidden></section>
+      <section id="case-detail" class="case-detail" hidden></section>
+      <div class="panel-head graph-head">
+        <div>
+          <h2 id="node-title">Overview</h2>
+          <p id="node-summary"></p>
+        </div>
+        <div class="graph-tools">
+          <button id="nav-back" class="back-button" type="button" title="Go back" disabled>Back</button>
+          <div class="zoom-controls" aria-label="Graph zoom controls">
+            <button id="zoom-out" type="button" title="Zoom out">-</button>
+            <button id="zoom-reset" type="button" title="Reset zoom">100%</button>
+            <button id="zoom-in" type="button" title="Zoom in">+</button>
+          </div>
+        </div>
       </div>
-      <div id="case-cards" class="case-cards"></div>
-    </section>
+      <div id="graph-wrap" class="graph-wrap">
+        <div id="graph" class="mermaid"></div>
+      </div>
 
-    <section id="case-detail-view" class="case-detail-view" hidden></section>
-
-    <main class="app-shell" id="app-shell" hidden>
-      <aside class="sidebar" aria-label="시스템 탐색">
-        <div class="sidebar-head">
-          <span class="label">탐색기</span>
-          <button id="reset-view" type="button">전체 구조</button>
+      <section id="member-section" class="member-section" hidden>
+        <div class="section-head">
+          <h2>멤버·함수 설명</h2>
+          <p>이름을 누르면 오른쪽 코드에서 선언 위치로 이동합니다.</p>
         </div>
-        <div id="tree" class="tree"></div>
-      </aside>
-
-      <section class="canvas-panel" aria-label="시스템·클래스 다이어그램">
-        <div class="panel-head">
-          <div>
-            <span id="scope-label" class="label">전체 구조</span>
-            <h2 id="graph-title">런타임 시스템 구조</h2>
-          </div>
-          <div class="graph-nav">
-            <button id="graph-back" type="button" disabled>뒤로</button>
-            <div id="breadcrumbs" class="breadcrumbs"></div>
-          </div>
-        </div>
-
-        <div id="graph-wrap" class="graph-wrap">
-          <div id="graph" class="mermaid"></div>
-        </div>
-
-        <div class="hint-bar">
-          <span>다이어그램이나 아래 목록에서 클래스를 선택하면 연결된 코드를 볼 수 있습니다.</span>
-        </div>
-
-        <section id="member-section" class="member-section" hidden>
-          <h3>멤버·함수 설명</h3>
-          <table class="member-table">
-            <thead><tr><th scope="col">시그니처</th><th scope="col">설명</th></tr></thead>
-            <tbody id="member-list"></tbody>
-          </table>
-        </section>
+        <table class="member-table">
+          <thead><tr><th scope="col">멤버</th><th scope="col">역할</th></tr></thead>
+          <tbody id="member-list"></tbody>
+        </table>
       </section>
 
-      <div class="splitter" data-resizer="graph-detail" role="separator" aria-orientation="vertical" title="그래프와 설명 영역 폭 조절"></div>
 
-      <aside class="detail-panel" aria-label="선택한 노드 설명">
-        <div class="detail-head">
-          <span id="detail-kind" class="label">선택한 노드</span>
-          <h2 id="detail-title">Escape From Eternal Return</h2>
-          <p id="detail-summary"></p>
-        </div>
-
-        <section class="detail-section detail-note" hidden>
+      <section id="detail-grid" class="detail-grid">
+        <article class="detail-card">
           <h3>설계 의도</h3>
-          <p id="detail-problem"></p>
-        </section>
-
-        <section class="detail-section detail-note" hidden>
+          <p id="intent"></p>
+        </article>
+        <article class="detail-card">
           <h3>고려한 문제와 선택</h3>
-          <p id="detail-solution"></p>
-        </section>
-
-        <section class="detail-section detail-note" hidden>
+          <p id="issue"></p>
+        </article>
+        <article class="detail-card">
           <h3>최종 구조</h3>
-          <p id="detail-final"></p>
-        </section>
+          <p id="final"></p>
+        </article>
+        <article class="detail-card">
+          <h3>남은 한계·다음 개선</h3>
+          <p id="next"></p>
+        </article>
+      </section>
 
-        <section id="evidence-section" class="detail-section" hidden>
-          <h3 id="evidence-heading">실행 화면</h3>
-          <div id="evidence-list" class="evidence-list"></div>
-        </section>
-
-        <section class="detail-section detail-note" hidden>
-          <h3>다음 개선</h3>
-          <p id="detail-next"></p>
-        </section>
-
-        <section id="class-section" class="detail-section" hidden>
-          <h3>핵심 클래스</h3>
-          <div id="class-list" class="chip-list"></div>
-        </section>
-      </aside>
-
-      <div class="splitter" data-resizer="detail-code" role="separator" aria-orientation="vertical" title="설명과 코드 영역 폭 조절"></div>
-
-      <aside class="code-panel" aria-label="선택한 소스 코드 미리보기">
-        <div class="code-head">
-          <div>
-            <h2>코드 미리보기</h2>
-          </div>
-          <a id="code-link" href="#" target="_blank" rel="noreferrer">원본 파일 열기</a>
+      <section id="evidence-section" class="evidence-section">
+        <div class="section-head">
+          <h2>실행 화면</h2>
+          <p>화면을 누르면 영상이 재생됩니다.</p>
         </div>
-        <div id="code-methods" class="code-methods" aria-label="함수 바로가기"></div>
-        <pre><code id="code-preview">시스템이나 클래스를 선택하면 관련 코드가 표시됩니다.</code></pre>
-      </aside>
-    </main>
+        <div id="evidence" class="evidence-grid"></div>
+      </section>
 
-    <div id="media-modal" class="media-modal" role="dialog" aria-modal="true" aria-labelledby="modal-caption" aria-hidden="true">
-      <button id="modal-close" class="modal-close" type="button" aria-label="실행 화면 닫기">×</button>
-      <figure class="modal-body">
-        <img id="modal-image" alt="" hidden />
-        <video id="modal-video" controls playsinline hidden></video>
-        <figcaption id="modal-caption"></figcaption>
-      </figure>
-    </div>
+      <section id="script-section" class="script-section">
+        <div class="section-head">
+          <h2>핵심 스크립트</h2>
+          <p>선택한 시스템을 구성하는 핵심 스크립트입니다. 클래스명을 누르면 상세 다이어그램으로 이동합니다.</p>
+        </div>
+        <div id="script-list" class="script-list"></div>
+      </section>
+    </section>
 
-    <script defer src="./app.js?v=20261202-codemap"></script>
-    <script defer src="./shield-features.js?v=20260801-fix1"></script>
-    <script defer src="./case-ui.js?v=20261202-codemap"></script>
-  </body>
+    <div id="code-resizer" class="code-resizer" role="separator" aria-label="Code Preview 너비 조절" aria-orientation="vertical" tabindex="0" title="드래그하여 너비 조절 · 더블 클릭하여 초기화"></div>
+
+    <aside id="code-panel" class="code-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Code Preview</h2>
+          <p id="code-path"></p>
+        </div>
+      </div>
+      <div id="code-actions" class="code-actions"></div>
+      <pre id="code-preview" class="code-preview"><code>왼쪽 Explorer 또는 그래프 노드에서 시스템/클래스를 선택하세요.</code></pre>
+    </aside>
+  </main>
+
+  <dialog id="media-modal" class="media-modal">
+    <button id="modal-close" class="modal-close" type="button">Close</button>
+    <img id="modal-image" alt="" />
+    <video id="modal-video" controls muted loop playsinline preload="none" hidden></video>
+    <p id="modal-caption"></p>
+  </dialog>
+
+  <script src="app.js?v=20261205-parts1"></script>
+</body>
 </html>
