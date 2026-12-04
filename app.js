@@ -1,37 +1,46 @@
 const repoBase = "https://github.com/sj97p/EscapeFromEternalReturn-CodeMap/blob/main/";
+const sourceBase = "src/Assets/00_Scripts/";
+const projectName = "Escape From Eternal Return";
 
 const evidence = {
-  sceneLifecycle: {
-    src: "assets/evidence/scene-lifecycle.gif",
-    caption:
-      "씬 전환 흐름을 Exit -> LoadSceneAsync -> Initialize(context) -> Enter 순서로 통일해, 씬이 늘어나도 동일한 진입/종료 규칙을 유지하도록 구성했습니다.",
-  },
-  uiRegistry: {
-    src: "assets/evidence/ui-panel-registry.gif",
-    caption:
-      "UIPanelId 기반 레지스트리로 UI 호출 방식을 통일해, 새 패널이 추가되어도 동일한 방식으로 열기/닫기/토글이 가능하도록 설계했습니다.",
-  },
-  craftingTree: {
-    src: "assets/evidence/crafting-tree.gif",
-    caption:
-      "ScriptableObject 레시피로 전체 재료 트리를 먼저 만들고, UI는 완성된 CraftTreeNode 구조를 출력하도록 분리했습니다.",
-  },
-  itemContainer: {
-    src: "assets/evidence/item-container-transaction.gif",
-    caption:
-      "서로 다른 저장소를 Adapter로 공통 컨테이너 규격에 맞추고, 이동 요청은 중앙 매니저에서 검증 후 Commit되도록 구성해 데이터 무결성을 우선했습니다.",
-  },
-  zoneCulling: {
-    src: "assets/evidence/zone-culling.gif",
-    caption:
-      "PlayerRegionTracker가 현재 Region을 감지하면, ZoneController가 RegionGraph를 기준으로 현재 지역과 인접 지역만 ActiveZone으로 유지합니다.",
-  },
-  zoneCpu: {
-    src: "assets/evidence/zone-cpu-result.png",
-    caption:
-      "Zone Culling 적용 후 평균 CPU 사용량은 약 4.75ms에서 2.75ms로 감소했으며, 평균 기준 약 42.1% 개선을 확인했습니다.",
-  },
+  sceneLifecycle: { src: "assets/evidence/scene-lifecycle.gif", caption: "타이틀·로비·인게임으로 넘어갈 때 씬마다 같은 순서로 종료·초기화·진입하는 화면" },
+  uiRegistry: { src: "assets/evidence/ui-panel-registry.gif", caption: "인벤토리·창고·제작대 패널을 같은 방식으로 열고 닫는 화면" },
+  craftingTree: { src: "assets/evidence/crafting-tree.gif", caption: "상위 장비를 고르면 최하위 재료와 보유 수량까지 펼쳐지는 제작 트리" },
+  itemContainer: { src: "assets/evidence/item-container-transaction.gif", caption: "창고·장비창·인벤토리 사이로 아이템을 옮기고 저장하는 화면" },
+  zoneCulling: { src: "assets/evidence/zone-culling.gif", caption: "지금 있는 지역(초록)과 옆 지역만 켜 두는 지역 지도" },
+  zoneCpu: { src: "assets/evidence/zone-cpu-result.png", caption: "전체 Zone을 켠 상태와 비교한 Update CPU (약 4.75ms → 2.75ms)" },
 };
+
+// 사이트는 GIF 대신 변환한 MP4와 정지 대표 프레임을 쓴다. 원본 GIF는 README용으로 남긴다.
+function mediaOf(item) {
+  if (!item.src.endsWith(".gif")) return { poster: item.src, video: null };
+  const base = item.src.replace("assets/evidence/", "assets/evidence/media/").replace(/\.gif$/, "");
+  return { poster: `${base}.jpg`, video: `${base}.mp4` };
+}
+
+function code(path, focus, methods = []) {
+  return { path, focus, methods };
+}
+
+// 노드의 source(저장소 경로)를 코드 미리보기 목록으로 바꾼다. 함수 버튼은 members의 함수 이름에서 만든다.
+function codeOf(source, members = []) {
+  if (!source) return [];
+  const methods = members.filter((member) => member.sig.includes("(")).map((member) => memberName(member.sig));
+  return [code(source.replace(sourceBase, ""), undefined, methods)];
+}
+
+// 시스템 노드. decision(고려한 문제와 선택)은 화면의 issue 칸에 들어간다.
+function system({ decision, source, ...data }) {
+  return { kind: "system", issue: decision, code: codeOf(source), ...data };
+}
+
+// 클래스 노드. links는 Mermaid classDiagram 관계 줄을 그대로 받는다.
+function cls({ title, annotation, links = [], members = [], decision, source, ...details }) {
+  const declaration = [annotation && `<<${annotation}>>`, ...members.map(({ sig }) => sig)].filter(Boolean);
+  const classBlock = declaration.length ? [`class ${title} {`, ...declaration, "}"] : [`class ${title}`];
+  const graph = ["classDiagram", ...classBlock, ...links].join("\n");
+  return { kind: "class", title, intent: "", issue: decision, ...details, members, graph, code: codeOf(source, members) };
+}
 
 const nodes = {
   overview: system({
@@ -754,674 +763,1132 @@ Object.assign(nodes, {
   }),
 });
 
-const treeGroups = [
-  { title: "핵심 시스템", ids: ["overview", "scene-ui-lifecycle", "recursive-crafting-tree", "item-container-transaction", "storage-persistence", "zone-culling", "zone-state-api"] },
-  { title: "씬·UI 클래스", ids: ["SceneController", "GameSceneManager", "SceneEnterContext", "NewUIManager", "UIPanel", "UIPanelButton"] },
-  { title: "제작 시스템 클래스", ids: ["CraftTreeBuilder", "CraftTreeNode", "CraftTreeRenderer", "CraftingService", "CraftingStorageAdapter"] },
-  { title: "아이템 컨테이너 클래스", ids: ["IItemContainer", "UIItemMoveManager", "InventoryContainerAdapter", "StorageContainerAdapter", "TargetInventoryContainerAdapter", "EquipmentAdapter", "Storage", "StorageSlot"] },
-  { title: "저장·지역 관리 클래스", ids: ["StorageData", "StorageRepository", "StorageItem", "DBLoader", "GameRepositories", "PlayerRegionTracker", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "ZoneController", "Zone", "ZoneState"] },
+// 파트는 게임 흐름 순서(탐험 → 파밍·보관 → 제작)로 보여 준다. README의 파트 표와 같은 순서다.
+const cases = [
+  {
+    id: "zone-culling",
+    step: "탐험",
+    scope: "지역(Region) 기반 Zone 활성화, 지역 인접 그래프, 현재 지역 판정, 몬스터·상자 스폰 배치, Zone 상태 API",
+    heroMedia: "zoneCulling",
+    heroStat: { value: "4.75ms → 2.75ms", label: "같은 게임 씬의 Update CPU (전체 Zone 활성 대비)", note: "개발 환경(9950X)에서 측정" },
+    title: "지금 있는 곳과 그 옆만 깨어 있는 맵",
+    nodeId: "zone-culling",
+    card: "지역을 옮겨 다니며 싸우고 줍는 탐험이 끊기지 않도록, 플레이어가 있는 지역과 바로 옆 지역만 깨워 두는 맵",
+    play: "플레이어가 지역 경계를 넘으면 새로 가까워진 지역의 맵·몬스터·상자가 켜지고, 멀어진 지역은 꺼집니다. 같은 게임 씬에서 Update CPU가 약 4.75ms에서 2.75ms로 줄었고(약 42%), 전체를 켜 둔 상태보다 플레이 중 끊김이 줄었습니다. 시간이 지나며 늘어나는 금지구역(팀원 구현)도 플레이어가 지금 어느 지역에 있는지를 이 지역 판정으로 확인합니다.",
+    intent: "탐험에서 플레이어는 무작위 시작 지점에서 지역을 옮겨 다니며 상자를 열고 몬스터와 싸웁니다. 전투와 파밍이 재미있어도 맵 전체가 계속 돌아가 끊긴다면 그 흐름이 먼저 무너지고, 사양이 낮은 환경에서는 불필요한 처리 때문에 게임을 그만두게 될 수 있다고 봤습니다.",
+    design: "그래서 맵을 지역 단위로 나누고, 플레이어가 있는 지역과 바로 옆 지역만 깨워 두기로 했습니다. 지역끼리의 인접 관계는 코드가 아니라 데이터로 두고, 몬스터·상자 스폰 지점도 같은 맵 데이터로 배치했습니다. 금지구역·하이퍼루프 같은 지역 기반 기능(팀원 구현)도 같은 지역 구분을 쓰도록 했습니다.",
+    build: "플레이어 발밑으로 Raycast를 내려 현재 지역을 확인하고, 지역이 바뀔 때만 알립니다. 그러면 지역 그래프에서 현재·인접 지역을 구해 이전에 켜 둔 집합과의 차이만 켜고 끕니다. 화면에 그리지 않는 렌더링 컬링이 아니라 Zone 오브젝트 자체를 켜고 끄는 방식입니다. 몬스터·상자 스폰 지점은 SQLite 데이터에서 불러옵니다. 외부 기능이 Zone 내부를 몰라도 지역 상태를 바꾸고 구독할 수 있는 상태 API도 두었습니다.",
+    problems: [
+      { problem: "맵 전체와 몬스터·상자를 켜 둔 상태에서는 같은 게임 씬의 Update CPU가 약 4.75ms였고, 플레이 중 끊김이 있었습니다. 모든 Zone을 계속 켜 두는 방식과 플레이어 위치 기준으로 필요한 지역만 켜는 방식을 비교했습니다.", judgment: "탐험 중의 끊김은 전투·파밍의 재미보다 먼저 체감되고, 플레이어가 닿지 않는 먼 지역의 처리는 그 경험에 보태는 것이 없으므로 처리하지 않는 것이 맞다고 판단했습니다.", solution: "현재 지역과 인접 지역만 활성 집합으로 유지하고, 지역이 바뀔 때 이전 집합과의 차이만 HashSet으로 계산해 필요한 Zone만 켜고 끄게 했습니다." },
+    ],
+    structure: ["PlayerRegionTracker", "바닥 Raycast", "OnRegionChanged", "RegionGraphSO", "HashSet 차집합", "Zone SetActive"],
+    implementation: "PlayerRegionTracker가 Region 변경 이벤트를 보내면 ZoneController가 RegionGraphSO의 인접 정보를 조회합니다. 현재 활성 집합과 다음 집합의 차이만 계산해 필요한 Zone에만 SetActive를 호출했습니다. 외부 기능은 ZoneController의 SetZoneState·SetZonesState·OnZoneStateChanged로만 지역 상태에 접근합니다.",
+    evidence: "동일 게임 씬 개발 환경(9950X)에서 전체 Zone 활성 상태와 Update CPU를 비교했습니다. 약 4.75ms에서 2.75ms로, 평균 기준 약 42% 줄었습니다.",
+    feedback: "지역 인접 그래프(RegionGraph)를 사람이 직접 설정해야 합니다. 맵 데이터에서 인접 관계를 뽑아내거나 검증하는 편집 도구가 있으면 설정 실수를 줄일 수 있습니다. Zone 상태 API는 만들었지만 최종 금지구역은 지역 판정만 공유하고 상태를 따로 관리해, 지역 상태의 원본이 두 곳으로 나뉜 채 데모를 마쳤습니다.",
+  },
+  {
+    id: "item-container",
+    step: "파밍·보관",
+    scope: "인벤토리·창고·장비창·루팅창 이동 규칙(퀵무브·장비 교체 포함), 상자 루팅 테이블, SQLite 저장·세이브 슬롯",
+    heroMedia: "itemContainer",
+    title: "들고 나온 전리품이 그대로 남는 저장공간",
+    nodeId: "item-container-transaction",
+    card: "상자에서 주운 전리품을 루팅창·인벤토리·창고·장비창 사이로 같은 규칙으로 옮기고, 탈출 뒤 정리한 상태 그대로 다음 탐험까지 남기는 저장공간",
+    play: "상자를 열면 루팅창에서 인벤토리로 전리품을 옮기고, 탈출 뒤에는 창고에 보관하거나 장비를 바꿔 낍니다. 퀵무브는 열린 창에 맞춰 목적지를 정합니다(루팅창이 열려 있으면 인벤토리와 루팅창 사이, 창고가 열려 있으면 창고, 둘 다 닫혀 있으면 장비 가능한 아이템만 장비창으로). 정리한 인벤토리·창고·장비창은 세이브 슬롯에 저장되고 다음 실행에서 같은 자리로 복원됩니다.",
+    intent: "살아서 탈출하면 전리품이 다음 탐험의 장비와 재료로 남고, 죽으면 입고 있던 장비와 이번에 얻은 아이템을 모두 잃는 것이 이 게임의 긴장감입니다. 그래서 아이템을 화면 속 숫자가 아니라 플레이어가 위험을 감수해 얻은 재산으로 봤습니다.",
+    design: "창고·장비·루팅을 각각의 UI 기능으로 따로 붙이지 않고, 전리품을 줍고 → 옮기고 → 보관하고 → 다음 실행까지 남기는 하나의 흐름으로 설계했습니다. 어느 저장공간 사이를 오가도 아이템이 복사되거나 사라지지 않아야 하고, 플레이어가 정리한 자리 그대로 남아야 했습니다.",
+    build: "인벤토리·창고·장비창·루팅창을 모두 하나의 공통 규칙(읽기·검증·옮기기·비우기·화면 갱신)으로 다루고, 칸 수나 장비 부위 제한 같은 차이는 저장공간마다 붙인 어댑터가 맡게 했습니다. 이동 요청은 한 곳에서 검증한 뒤 옮기거나 맞바꾸고, 중간 기록에 실패하면 원래 칸으로 되돌립니다. 저장할 때는 비어 있지 않은 칸만 저장 데이터로 바꿔 SQLite 세이브 슬롯에 넣고, 불러올 때 저장공간별로 다시 나눠 채웁니다.",
+    problems: [
+      { problem: "창고를 추가하려 할 때 인벤토리·장비·루팅 코드가 서로를 직접 참조하고 있었습니다. 퀵무브나 장비 교체를 붙일수록 여러 클래스를 함께 고쳐야 했고, 저장공간마다 이동 규칙이 조금씩 달라졌습니다.", judgment: "전리품은 플레이어의 재산이므로, 어느 저장공간 사이를 오가든 같은 규칙으로 검증돼야 복사·증발 없이 믿고 옮길 수 있다고 판단했습니다. 그래서 저장공간의 종류가 아니라 아이템 이동의 공통 규칙을 먼저 분리했습니다.", solution: "공통 컨테이너 규격(IItemContainer)과 저장공간별 어댑터, 이동을 조율하는 UIItemMoveManager로 나눴습니다. 이후 창고는 UI를 추가하는 것만으로 같은 이동 흐름에 연결됐습니다." },
+      { problem: "게임 중에는 2차원 칸 배열이 다루기 편하지만, SQLite에는 어느 세이브 슬롯의 어느 저장공간에 어떤 아이템이 몇 개, 어느 좌표에 있는지가 필요했습니다.", judgment: "탈출 뒤 플레이어가 직접 정리한 상태가 다음 실행에서도 그대로 남아야 전리품이 다음 탐험으로 이어진다고 판단했습니다. 제작 레시피 같은 고정 데이터와 플레이어가 가진 전리품은 따로 저장해야 했습니다.", solution: "게임 중 저장공간을 DB 행과 직접 묶지 않고, 저장 시점에만 비어 있지 않은 칸을 저장 데이터(저장공간 종류·세이브 ID·아이템·수량·좌표)로 바꿔 넣었습니다. 불러올 때는 세이브 ID로 조회해 저장공간별로 복원합니다." },
+    ],
+    structure: ["UI 이동 요청", "UIItemMoveManager", "IItemContainer", "컨테이너별 Adapter", "검증·이동·스왑", "StorageData", "StorageRepository·SQLite"],
+    implementation: "IItemContainer는 칸 조회·검증·이동의 공통 계약을 제공하고, 인벤토리·창고·장비·루팅 컨테이너는 Adapter로 각 규칙을 적용합니다. UIItemMoveManager는 이동 요청의 검증과 갱신 순서를 조율합니다. 저장은 Storage.ExportToStorageData → SaveManager → StorageRepository 순서로 SQLite에 넣고, GetBySaveId로 복원합니다.",
+    evidence: "창고·장비창·인벤토리 사이 이동과 저장 결과를 실행 화면으로 확인했습니다. 저장 전후 아이템 총량을 자동으로 검증하는 장치는 없습니다.",
+    feedback: "퀵무브 목적지 우선순위가 아직 UIItemMoveManager 안에 있습니다. 다시 만든다면 목적지 선택을 별도 정책 객체로 나누고, 스택 병합·이동 실패까지 포함한 트랜잭션 경계와 저장 전후 총량 검증을 두겠습니다.",
+  },
+  {
+    id: "crafting-tree",
+    step: "제작",
+    scope: "ScriptableObject 레시피, 재귀 제작 트리와 제작 UI, 제작 처리(재료 확인·차감·결과 지급)",
+    heroMedia: "craftingTree",
+    title: "다음 탐험의 목표가 되는 제작 트리",
+    nodeId: "recursive-crafting-tree",
+    card: "상위 장비 하나를 고르면 최하위 재료와 지금 가진 수량까지 한 화면에 펼쳐, 다음 탐험에서 무엇을 챙겨 올지 정하게 하는 제작 트리",
+    play: "상위 장비를 고르면 최하위 재료까지 이어지는 관계와 각 재료의 보유 수량이 한 화면에 나옵니다. 플레이어는 부족한 재료를 확인하고, 중간 재료부터 한 단계씩 만들어 목표 장비까지 올라갑니다.",
+    intent: "제작을 운 좋게 얻은 재료를 소비하는 기능이 아니라, '이번에는 무엇을 더 챙겨 나와야 하나'를 정하게 하는 목표로 만들고 싶었습니다. 그래야 탈출해서 가져온 전리품이 다음 탐험의 동선으로 이어집니다.",
+    design: "상위 장비 하나를 고르면 최하위 재료까지의 관계와 지금 가진 수량을 함께 보여 줍니다. 실제 제작은 고른 장비의 바로 아래 재료 두 개부터 한 단계씩 진행하고, 재료는 인벤토리와 창고를 합쳐 셉니다.",
+    build: "레시피는 결과 아이템과 재료 두 개를 가진 ScriptableObject로 관리합니다. 트리 생성기가 레시피를 재귀로 따라가 최하위 재료까지 완성된 트리를 먼저 만들고, 화면은 완성된 트리만 그립니다. 제작 처리는 인벤토리·창고 수량을 확인해 재료를 차감한 뒤 결과물을 인벤토리에, 자리가 없으면 창고에 넣습니다.",
+    problems: [
+      { problem: "재료가 여러 단계로 이어져 있어, 재료를 조회하는 동안 화면을 단계별로 붙여 나가면 관계가 덜 완성된 상태가 그대로 보였습니다. 조회하며 단계별로 갱신하는 방식과, 관계를 먼저 완성한 뒤 한 번에 출력하는 방식을 비교했습니다.", judgment: "기다리는 시간보다 정보가 덜 완성된 채 바뀌는 화면이 더 답답하고, 목표 전체를 한 번에 봐야 다음 탐험에서 챙길 재료를 정할 수 있다고 판단했습니다.", solution: "CraftTreeBuilder가 레시피를 재귀 탐색해 완성된 CraftTreeNode를 돌려주고, CraftTreeRenderer는 완성된 결과만 출력하도록 책임을 나눴습니다. 실제 제작은 CraftingService가 따로 맡습니다." },
+    ],
+    structure: ["상위 아이템 선택", "CraftRecipe", "CraftTreeBuilder 재귀 탐색", "CraftTreeNode 완성", "CraftTreeRenderer", "CraftingService"],
+    implementation: "CraftTreeBuilder가 레시피와 하위 재료를 재귀적으로 완성한 뒤 CraftTreeNode를 반환하고, CraftTreeRenderer가 완성된 결과만 UI로 변환합니다. CraftingService는 CraftingStorageAdapter로 인벤토리·창고 수량을 합쳐 재료·공간을 검증한 뒤 차감과 지급을 처리합니다.",
+    evidence: "상위 장비 선택부터 최하위 재료·보유 수량 표시, 중간 재료 제작까지 실행 화면으로 확인했습니다. 처리 시간은 따로 측정하지 않았습니다.",
+    feedback: "조회할 때마다 트리와 UI를 새로 만듭니다. 결과물을 넣을 공간이 없을 때 재료 차감까지 완전히 되돌리는 처리도 부족해, 레시피가 늘어나면 캐싱과 명시적인 제작 트랜잭션이 필요합니다.",
+  },
 ];
 
-let selectedId = "overview";
-const navigationStack = [];
-let renderVersion = 0;
-let codeReady;
-let activeMediaButton;
-
-window.selectNode = (id, options = {}) => {
-  if (!nodes[id]) return;
-  const shouldPush = options.push !== false;
-  if (shouldPush && selectedId !== id) {
-    navigationStack.push(selectedId);
-    if (navigationStack.length > 40) navigationStack.shift();
-  }
-  selectedId = id;
-  render();
+// 전체 시스템 지도: 한 판의 순서 축 → 하위 노드 → 상세 → 시스템·클래스·코드 노드.
+// 담당 칸은 구현 기준이다. 전체 플레이 흐름과 시스템 요구사항은 팀장으로서 정리했다.
+const systemMap = {
+  lead: "축을 누르면 하위 구조가, 노드를 누르면 담당과 코드가 열립니다. 전체 플레이 흐름과 요구사항은 팀장으로서 정리했고, 색은 구현 담당입니다.",
+  teamOnlyNote: "구현은 팀원이 했습니다.",
+  chainTitle: "전리품이 이어지는 흐름",
+  mineNote: "같은 축 배치에서 직접 구현한 노드만 남겼습니다. 전투와 금지구역·탈출은 흐름과 통과 기준만 맞추고 구현은 팀원이 맡아 비워 두었습니다.",
+  des: {
+    1: "끊김 없이 이어지는 탐험",
+    2: "QWER 스킬과 기본 공격으로 싸우는 전투",
+    3: "좁혀 오는 지역이 동선을 보스 쪽으로 모은다",
+    4: "위험을 감수해 얻은 전리품은 재산이다",
+    5: "살아 돌아오면 전리품이 다음 탐험의 강함이 된다",
+    6: "다음에 무엇을 챙겨 올지 정하게 하는 목표",
+  },
+  axes: [
+    { id: "explore", title: "탐험", des: [1], nodes: ["zone", "spawn", "zoneApi", "sight"] },
+    { id: "combat", title: "전투", des: [2], nodes: ["character", "monster"] },
+    { id: "restricted", title: "금지구역·탈출", des: [3], nodes: ["restrictedZone", "hyperloop"] },
+    { id: "loot", title: "파밍", des: [4], nodes: ["lootTable", "itemMove"] },
+    { id: "store", title: "탈출 뒤 보관", des: [5], nodes: ["storage", "save"] },
+    { id: "craft", title: "제작", des: [6], nodes: ["craftTree", "crafting"] },
+  ],
+  base: { id: "base", title: "기반", des: [], nodes: ["sceneUi", "dataLoad", "soundPool"] },
+  feedback: { from: "craft", to: "explore", label: "만든 장비로 다음 탐험에 나선다" },
+  nodes: {
+    zone: { title: "지역 기반 Zone 활성화", owner: "mine", by: "본인", does: "현재 지역을 판정하고, 그 지역과 바로 옆 지역만 맵·몬스터·상자를 켜 둔다", code: "ZoneControllers/, Player/Core/PlayerRegionTracker.cs", codeNode: "zone-culling", caseId: "zone-culling" },
+    spawn: { title: "몬스터·상자 스폰 배치", owner: "mine", by: "본인", does: "몬스터·상자 스폰 지점을 SQLite 데이터에서 불러와 배치한다", code: "DataBase/MonsterSpawnPointRepository.cs, DataBase/ItemContainerSpawnPointRepository.cs", caseId: "zone-culling" },
+    hyperloop: { title: "하이퍼루프", owner: "team", by: "팀원", does: "하이퍼루프로 지역을 옮기고, 탈출 가능한 지역에서는 탈출한다", code: "비공개" },
+    sight: { title: "안개·지붕·미니맵", owner: "team", by: "팀원", does: "시야 안개, 건물 지붕 가림, 미니맵", code: "비공개" },
+    character: { title: "캐릭터 스킬·기본 공격·버프", owner: "team", by: "팀원", does: "QWER 스킬과 기본 공격, 버프", code: "비공개" },
+    monster: { title: "몬스터·보스 AI", owner: "team", by: "팀원", does: "몬스터 행동과 체력 구간에 따라 바뀌는 보스 페이즈·패턴", code: "비공개" },
+    restrictedZone: { title: "금지구역", owner: "team", by: "팀원", does: "시간이 지나면 지역이 금지구역이 되고, 들어가면 초읽기가 시작된다", code: "비공개" },
+    zoneApi: { title: "Zone 상태 API", owner: "mine", by: "본인", does: "외부 기능이 Zone 내부를 몰라도 지역 상태를 바꾸고 구독하게 한다 (최종 금지구역은 지역 판정만 공유)", code: "ZoneControllers/ZoneController.cs", codeNode: "zone-state-api", caseId: "zone-culling" },
+    lootTable: { title: "상자 루팅 테이블", owner: "mine", by: "본인", does: "상자 종류별 루팅 테이블에서 내용물을 굴린다", code: "Storage_Scripts/StorageLogic/LootTableSO.cs, LootRuntime.cs", caseId: "item-container" },
+    itemMove: { title: "저장공간 이동 규칙", owner: "mine", by: "본인", does: "루팅창·인벤토리·창고·장비창 사이 이동·교체·퀵무브를 같은 규칙으로 검증한다", code: "Storage_Scripts/StorageLogic/IItemContainer.cs, UIItemMoveManager.cs", codeNode: "item-container-transaction", caseId: "item-container" },
+    storage: { title: "창고·장비창", owner: "mine", by: "본인", does: "탈출 뒤 전리품을 보관하고 장비를 바꿔 낀다", code: "Storage_Scripts/, Equipment/", codeNode: "Storage", caseId: "item-container" },
+    save: { title: "SQLite 저장·세이브 슬롯", owner: "mine", by: "본인", does: "정리한 인벤토리·창고·장비창을 세이브 슬롯에 저장하고 복원한다", code: "Core/SaveManager.cs, DataBase/StorageRepository.cs", codeNode: "storage-persistence", caseId: "item-container" },
+    craftTree: { title: "재귀 제작 트리", owner: "mine", by: "본인", does: "상위 장비에서 최하위 재료까지의 관계와 보유 수량을 펼친다", code: "Craft/CraftTreeBuilder.cs, CraftTreeRenderer.cs", codeNode: "recursive-crafting-tree", caseId: "crafting-tree" },
+    crafting: { title: "제작 처리", owner: "mine", by: "본인", does: "인벤토리·창고 수량으로 재료를 확인·차감하고 결과물을 지급한다", code: "Craft/CraftingService.cs", codeNode: "CraftingService", caseId: "crafting-tree" },
+    sceneUi: { title: "씬 전환·UI 패널", owner: "mine", by: "본인", does: "씬마다 같은 순서로 종료·초기화·진입하고, 패널을 ID로 열고 닫는다", code: "Core/SceneController.cs, Core/NewUIManager.cs", codeNode: "scene-ui-lifecycle" },
+    dataLoad: { title: "데이터 로드", owner: "mine", by: "본인", does: "아이템·스폰·저장 데이터를 SQLite에서 Repository로 읽는다", code: "DataBase/", codeNode: "GameRepositories" },
+    soundPool: { title: "사운드·풀링", owner: "team", by: "팀원", does: "배경음·효과음·음성과 오브젝트 풀", code: "비공개" },
+  },
+  // 내가 맡은 부분 보기에서 그리는 연결(코드로 확인한 것만).
+  chain: [
+    ["zone", "zoneApi", ""],
+    ["zone", "restrictedZone", "현재 지역 판정 공유"],
+    ["lootTable", "itemMove", "상자 내용물이 루팅창으로"],
+    ["itemMove", "storage", ""],
+    ["storage", "save", "비어 있지 않은 칸만 저장"],
+    ["storage", "crafting", "인벤토리·창고 수량 합산"],
+    ["craftTree", "crafting", ""],
+    ["crafting", "storage", "결과물은 인벤토리, 없으면 창고"],
+  ],
 };
 
-function goBack() {
-  const previousId = navigationStack.pop();
-  if (!previousId) return;
-  selectNode(previousId, { push: false });
+// 탐색기 노드의 담당 표시. owner가 없으면 직접 구현이다.
+const codeOwnerTag = {};
+
+const treeGroups = [
+  { title: "전체 구조", ids: ["overview"] },
+  { title: "파트 1 · 탐험", ids: ["zone-culling", "zone-state-api", "PlayerRegionTracker", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "ZoneController", "Zone", "ZoneState"] },
+  { title: "파트 2 · 파밍·보관 · 이동 규칙", ids: ["item-container-transaction", "IItemContainer", "UIItemMoveManager", "InventoryContainerAdapter", "StorageContainerAdapter", "TargetInventoryContainerAdapter", "EquipmentAdapter", "Storage", "StorageSlot"] },
+  { title: "파트 2 · 파밍·보관 · 저장", ids: ["storage-persistence", "StorageData", "StorageRepository", "StorageItem", "DBLoader", "GameRepositories"] },
+  { title: "파트 3 · 제작", ids: ["recursive-crafting-tree", "CraftTreeBuilder", "CraftTreeNode", "CraftTreeRenderer", "CraftingService", "CraftingStorageAdapter"] },
+  { title: "그 밖의 코드 · 씬·UI 기반", ids: ["scene-ui-lifecycle", "SceneController", "GameSceneManager", "SceneEnterContext", "NewUIManager", "UIPanel", "UIPanelButton"] },
+];
+
+const ownerLabel = { mine: "직접 구현", both: "뼈대 직접 + 팀원", team: "팀원 구현" };
+const mapState = { mode: "all", axis: null, node: null };
+
+function mapAxisById(id) {
+  if (id === systemMap.base.id) return systemMap.base;
+  return systemMap.axes.find((axis) => axis.id === id) || null;
 }
 
-function system(config) {
-  return { kind: "System", ...config };
+function mapDesText(list) {
+  return list.map((n) => systemMap.des[n]).join(" · ");
 }
 
-function cls({ title, annotation, links = [], members, ...details }) {
-  const declaration = [annotation && `<<${annotation}>>`, ...members.map(({ sig }) => sig)].filter(Boolean);
-  const classBlock = declaration.length ? [`class ${title} {`, ...declaration, "}"] : [`class ${title}`];
-  const graph = ["classDiagram", ...classBlock, ...links].join("\n");
-  return { kind: "Class", title, intent: "", ...details, annotation, members, graph };
+function mapHash() {
+  const parts = [mapState.axis, mapState.node].filter(Boolean);
+  return mapState.mode === "mine" ? "#map=mine" : parts.length ? `#map=${parts.join("/")}` : "#systems";
+}
+
+function setMapHash() {
+  writeHash(mapHash());
+}
+
+function renderSystemMap() {
+  const root = els.systemMap;
+  const { mode } = mapState;
+  const axis = mapAxisById(mapState.axis);
+  const node = mapState.node ? systemMap.nodes[mapState.node] : null;
+  const crumbs = [`<button type="button" data-map-go="">${escapeHtml(projectName)}</button>`];
+  if (mode === "all" && axis) crumbs.push(node ? `<button type="button" data-map-go="${axis.id}">${escapeHtml(axis.title)}</button>` : `<span>${escapeHtml(axis.title)}</span>`);
+  if (mode === "all" && node) crumbs.push(`<span>${escapeHtml(node.title)}</span>`);
+
+  let body = "";
+  if (mode === "mine") body = renderMapMine();
+  else if (node) body = renderMapNode(node);
+  else if (axis) body = renderMapAxis(axis);
+  else body = renderMapTop();
+
+  root.innerHTML = `
+    <div class="map-head">
+      <div>
+        <h2>한 판의 순서로 본 전체 구조</h2>
+        <p class="map-lead">${escapeHtml(systemMap.lead)}</p>
+      </div>
+      <div class="map-modes" role="group" aria-label="보기 선택">
+        <button type="button" data-map-mode="all" class="${mode === "all" ? "is-active" : ""}">전체 구조</button>
+        <button type="button" data-map-mode="mine" class="${mode === "mine" ? "is-active" : ""}">내가 맡은 부분</button>
+      </div>
+    </div>
+    ${mode === "all" ? `<nav class="map-crumb" aria-label="위치">${crumbs.join('<span aria-hidden="true">›</span>')}</nav>` : ""}
+    ${body}
+    <div class="map-legend">${Object.keys(ownerLabel).filter((owner) => Object.values(systemMap.nodes).some((n) => n.owner === owner)).map((owner) => `<span><i class="is-${owner}"></i>${ownerLabel[owner]}</span>`).join("")}</div>`;
+
+  root.querySelectorAll("[data-map-mode]").forEach((button) => button.addEventListener("click", () => {
+    mapState.mode = button.dataset.mapMode;
+    mapState.axis = null;
+    mapState.node = null;
+    setMapHash();
+    renderSystemMap();
+  }));
+  root.querySelectorAll("[data-map-go]").forEach((button) => button.addEventListener("click", () => {
+    mapState.mode = "all";
+    mapState.axis = button.dataset.mapGo || null;
+    mapState.node = null;
+    setMapHash();
+    renderSystemMap();
+  }));
+  root.querySelectorAll("[data-map-node]").forEach((button) => button.addEventListener("click", () => {
+    const [axisId, nodeId] = button.dataset.mapNode.split("/");
+    mapState.mode = "all";
+    mapState.axis = axisId;
+    mapState.node = nodeId;
+    setMapHash();
+    renderSystemMap();
+  }));
+  root.querySelectorAll("[data-map-code]").forEach((button) => button.addEventListener("click", () => {
+    setAppView("code", { resetNode: false });
+    selectNode(button.dataset.mapCode, { preserveScroll: false });
+  }));
+  root.querySelectorAll("[data-map-case]").forEach((button) => button.addEventListener("click", () => selectCase(button.dataset.mapCase)));
+}
+
+function mapAxisCard(axis, index, onlyMine) {
+  const ids = axis.nodes.filter((id) => !onlyMine || systemMap.nodes[id].owner !== "team");
+  const mineCount = axis.nodes.filter((id) => systemMap.nodes[id].owner !== "team").length;
+  const inner = onlyMine && !ids.length
+    ? `<p>${escapeHtml(systemMap.teamOnlyNote)}</p>`
+    : onlyMine
+    ? `<ul>${ids.map((id) => `<li><button type="button" class="map-chip is-${systemMap.nodes[id].owner}" data-map-node="${axis.id}/${id}">${escapeHtml(systemMap.nodes[id].title)}</button></li>`).join("")}</ul>`
+    : `<p>${escapeHtml(systemMap.des[axis.des[0]])}</p><small>하위 ${axis.nodes.length}개 · 직접 ${mineCount}개</small>`;
+  const tag = onlyMine ? "div" : "button";
+  const attrs = onlyMine ? "" : ` type="button" data-map-go="${axis.id}"`;
+  return `<${tag} class="map-axis"${attrs}>
+      <h3>${escapeHtml(axis.title)}</h3>
+      ${inner}
+    </${tag}>`;
+}
+
+function renderMapTop() {
+  const base = systemMap.base;
+  return `
+    <div class="map-axes">${systemMap.axes.map((axis, i) => mapAxisCard(axis, i, false)).join("")}</div>
+    <p class="map-feedback">↺ ${escapeHtml(mapAxisById(systemMap.feedback.from).title)} → ${escapeHtml(mapAxisById(systemMap.feedback.to).title)} · ${escapeHtml(systemMap.feedback.label)}</p>
+    <div class="map-base">
+      <span>${escapeHtml(base.title)}</span>
+      ${base.nodes.map((id) => `<button type="button" class="map-chip is-${systemMap.nodes[id].owner}" data-map-node="${base.id}/${id}">${escapeHtml(systemMap.nodes[id].title)}</button>`).join("")}
+    </div>`;
+}
+
+function renderMapAxis(axis) {
+  const desLine = axis.des.length ? `<p class="map-des">노린 재미 · ${escapeHtml(mapDesText(axis.des))}</p>` : `<p class="map-des">모든 축을 받치는 뼈대</p>`;
+  return `${desLine}
+    <div class="map-nodes">${axis.nodes.map((id) => {
+      const n = systemMap.nodes[id];
+      return `<button type="button" class="map-node is-${n.owner}" data-map-node="${axis.id}/${id}">
+          <h3>${escapeHtml(n.title)}</h3>
+          <p>${escapeHtml(n.does)}</p>
+          <small>${ownerLabel[n.owner]}</small>
+        </button>`;
+    }).join("")}</div>`;
+}
+
+function renderMapNode(n) {
+  const axis = mapAxisById(mapState.axis);
+  const actions = [
+    n.caseId ? `<button type="button" class="case-cta" data-map-case="${n.caseId}">이 파트 읽기 · 기획부터 결과까지</button>` : "",
+    n.codeNode && nodes[n.codeNode] ? `<button type="button" class="case-open" data-map-code="${n.codeNode}">구조와 코드 보기</button>` : "",
+  ].join("");
+  return `
+    <article class="map-detail is-${n.owner}">
+      <h3>${escapeHtml(n.title)} <small>${ownerLabel[n.owner]}</small></h3>
+      <dl>
+        <dt>하는 일</dt><dd>${escapeHtml(n.does)}</dd>
+        <dt>구현</dt><dd>${escapeHtml(n.by)}</dd>
+        <dt>노린 재미</dt><dd>${axis && axis.des.length ? escapeHtml(mapDesText(axis.des)) : "—"}</dd>
+        <dt>코드</dt><dd><code>${escapeHtml(n.code)}</code></dd>
+      </dl>
+      ${actions ? `<div class="map-actions">${actions}</div>` : ""}
+    </article>`;
+}
+
+function renderMapMine() {
+  const axisOf = (id) => [...systemMap.axes, systemMap.base].find((axis) => axis.nodes.includes(id));
+  const link = (id) => `<button type="button" class="map-chip is-${systemMap.nodes[id].owner}" data-map-node="${axisOf(id).id}/${id}">${escapeHtml(systemMap.nodes[id].title)}</button>`;
+  return `
+    <p class="map-des">${escapeHtml(systemMap.mineNote)}</p>
+    <div class="map-axes is-mine">${systemMap.axes.map((axis, i) => mapAxisCard(axis, i, true)).join("")}</div>
+    <section class="map-chain">
+      <h3>${escapeHtml(systemMap.chainTitle)} · 코드로 확인한 연결</h3>
+      <ol>${systemMap.chain.map(([from, to, note]) => `<li>${link(from)}<span aria-hidden="true">→</span>${link(to)}${note ? `<small>${escapeHtml(note)}</small>` : ""}</li>`).join("")}</ol>
+    </section>
+    <div class="map-base"><span>기반</span>${systemMap.base.nodes.map(link).join("")}</div>`;
+}
+
+
+const expandedTreeGroups = new Set();
+let treeSearchQuery = "";
+
+let currentNodeId = "overview";
+let currentCaseId = null;
+// 보고 있는 화면: "cases"(파트 목록) | "case"(파트 글) | "systems"(부록 지도) | "code"(부록 코드).
+let currentView = "cases";
+// 부록에서 "돌아가기"로 되돌아갈 마지막 파트.
+let lastCaseId = null;
+let currentCodeFiles = [];
+let graphScale = 1;
+let graphBaseSize = { width: 760, height: 420 };
+const navStack = [];
+
+const els = {
+  layout: document.getElementById("layout"),
+  caseHub: document.getElementById("case-hub"),
+  systemMap: document.getElementById("system-map"),
+  appendixBar: document.getElementById("appendix-bar"),
+  caseCards: document.getElementById("case-card-list"),
+  caseDetail: document.getElementById("case-detail"),
+  tree: document.getElementById("tree"),
+  treeSearch: document.getElementById("explorer-search"),
+  title: document.getElementById("node-title"),
+  summary: document.getElementById("node-summary"),
+  graphWrap: document.getElementById("graph-wrap"),
+  graph: document.getElementById("graph"),
+  detailGrid: document.getElementById("detail-grid"),
+  scriptSection: document.getElementById("script-section"),
+  evidenceSection: document.getElementById("evidence-section"),
+  codePanel: document.getElementById("code-panel"),
+  codeResizer: document.getElementById("code-resizer"),
+  intent: document.getElementById("intent"),
+  issue: document.getElementById("issue"),
+  final: document.getElementById("final"),
+  next: document.getElementById("next"),
+  scripts: document.getElementById("script-list"),
+  evidence: document.getElementById("evidence"),
+  codePath: document.getElementById("code-path"),
+  codeActions: document.getElementById("code-actions"),
+  codePreview: document.getElementById("code-preview"),
+};
+
+mermaid.initialize({
+  startOnLoad: false,
+  securityLevel: "loose",
+  theme: "base",
+  flowchart: { htmlLabels: true, curve: "basis", nodeSpacing: 55, rankSpacing: 70 },
+  themeVariables: {
+    primaryColor: "#fff8e8",
+    primaryTextColor: "#1d232d",
+    primaryBorderColor: "#a56a22",
+    lineColor: "#6f7785",
+    secondaryColor: "#e8f7f5",
+    tertiaryColor: "#f4f6fa",
+    fontFamily: "Segoe UI, Noto Sans KR, Arial",
+    fontSize: "16px",
+  },
+});
+
+
+function getCase(id) {
+  return cases.find((item) => item.id === id) || null;
+}
+
+// 파트 번호는 게임 흐름 순서다(README의 파트 표와 같은 순서).
+function casePartLabel(item) {
+  return `파트 ${cases.indexOf(item) + 1} · ${item.step}`;
+}
+
+function renderCaseCards() {
+  els.caseCards.innerHTML = cases.map((item) => `
+    <article class="case-card">
+      <p class="case-number">${escapeHtml(casePartLabel(item))}</p>
+      <h3>${escapeHtml(item.title)}</h3>
+      <p>${escapeHtml(item.card)}</p>
+      <button type="button" class="case-open" data-case-id="${escapeHtml(item.id)}">파트 읽기 →</button>
+    </article>
+  `).join("");
+
+  els.caseCards.querySelectorAll("[data-case-id]").forEach((button) => {
+    button.addEventListener("click", () => selectCase(button.dataset.caseId));
+  });
+}
+
+// 파트 화면은 읽기 흐름 5~6단계 순서다: 기획 → 구현 → 문제와 판단 → 결과, 그 아래 이 파트의 코드.
+function renderCaseDetail(item) {
+  if (!item) {
+    els.caseDetail.hidden = true;
+    els.caseDetail.innerHTML = "";
+    return;
+  }
+
+  const problems = item.problems.map((entry) => `
+    <li>
+      <p class="case-problem"><strong>${entry.expected ? "예상한 문제" : "문제"}</strong>${escapeHtml(entry.problem)}</p>
+      ${entry.judgment ? `<p class="case-judgment"><strong>판단</strong>${escapeHtml(entry.judgment)}</p>` : ""}
+      <p class="case-solution"><strong>해결</strong>${escapeHtml(entry.solution)}</p>
+    </li>
+  `).join("");
+  const flow = item.structure.map((step, index) => `
+    <li><span>${String(index + 1).padStart(2, "0")}</span>${escapeHtml(step)}</li>
+  `).join("");
+
+  const heroItem = item.heroMedia ? evidence[item.heroMedia] : null;
+  // 정지 이미지는 재생 표시 없이 자르지 않고 보여 준다.
+  const heroIsStill = heroItem && !mediaOf(heroItem).video;
+  const resultMedia = heroItem
+    ? `<button type="button" class="case-hero-media${heroIsStill ? " is-still" : ""}" data-hero-media aria-label="${heroIsStill ? "결과 화면 크게 보기" : "결과 영상 재생"}: ${escapeHtml(heroItem.caption)}">
+        <img src="${escapeHtml(mediaOf(heroItem).poster)}" alt="">
+        <span class="play-badge" aria-hidden="true">${heroIsStill ? "크게 보기" : "▶ 재생"}</span>
+        <span class="case-hero-caption">${escapeHtml(heroItem.caption)}</span>
+      </button>`
+    : "";
+  const stat = item.heroStat
+    ? `<div class="case-hero-stat">
+        <strong>${escapeHtml(item.heroStat.value)}</strong>
+        <span>${escapeHtml(item.heroStat.label)}</span>
+        <small>${escapeHtml(item.heroStat.note)}</small>
+      </div>`
+    : "";
+  const nextCase = cases[cases.indexOf(item) + 1] || null;
+  const nextLink = nextCase
+    ? `<button type="button" class="case-open" data-case-next="${escapeHtml(nextCase.id)}">다음 파트 · ${escapeHtml(nextCase.step)} →</button>`
+    : `<button type="button" class="case-open" data-case-list>파트 목록으로 →</button>`;
+
+  els.caseDetail.hidden = false;
+  els.caseDetail.innerHTML = `
+    <header class="case-detail-head">
+      <div>
+        <p class="case-number">${escapeHtml(projectName.toUpperCase())} · ${escapeHtml(casePartLabel(item))}</p>
+        <h2>${escapeHtml(item.title)}</h2>
+        <p class="case-scope"><strong>이 파트에서 직접 만든 것</strong>${escapeHtml(item.scope)}</p>
+      </div>
+      <button type="button" class="case-back" data-case-list>파트 목록</button>
+    </header>
+    <div class="case-story-grid">
+      <article class="is-wide"><h3>1 기획 — 이렇게 만들면 재밌겠다고 생각했다</h3><p>${escapeHtml(item.intent)}</p><p>${escapeHtml(item.design)}</p></article>
+      <article class="is-wide"><h3>2 구현 — 그 기획을 이렇게 만들었다</h3><p>${escapeHtml(item.build)}</p></article>
+      <article class="is-wide"><h3>3 문제와 판단 — 원하는 재미를 위해 이렇게 풀었다</h3><ol class="case-problems">${problems}</ol></article>
+    </div>
+    <section class="case-result${resultMedia ? "" : " is-text-only"}">
+      <div class="case-result-text">
+        <h3>4 결과 — 플레이에서 보이는 것</h3>
+        <p>${escapeHtml(item.play)}</p>
+        <p class="case-result-limit"><strong>데모에서 남은 한계</strong>${escapeHtml(item.feedback)}</p>
+      </div>
+      ${resultMedia}
+    </section>
+    <nav class="case-next" aria-label="이어서 읽기">${nextLink}</nav>
+    <section class="case-code-intro">
+      <p class="eyebrow">이 파트의 코드</p>
+      <section class="case-flow"><h3>구현 흐름 (코드 기준)</h3><ol>${flow}</ol></section>
+      <section class="case-implementation"><h3>구현과 근거</h3><p>${escapeHtml(item.implementation)}</p><h3>확인 방법</h3><p>${escapeHtml(item.evidence)}</p>${stat}</section>
+      <div class="case-actions"><button class="case-cta" type="button" data-case-node="${escapeHtml(item.nodeId)}">구조 다이어그램과 코드 보기 <span aria-hidden="true">↓</span></button></div>
+    </section>
+  `;
+
+  els.caseDetail.querySelectorAll("[data-case-list]").forEach((button) => {
+    button.addEventListener("click", () => setAppView("cases"));
+  });
+  const heroButton = els.caseDetail.querySelector("[data-hero-media]");
+  if (heroButton) heroButton.addEventListener("click", () => openMedia(heroItem));
+  const nextButton = els.caseDetail.querySelector("[data-case-next]");
+  if (nextButton) nextButton.addEventListener("click", () => {
+    selectCase(nextButton.dataset.caseNext);
+    window.scrollTo({ top: 0 });
+  });
+  els.caseDetail.querySelector("[data-case-node]").addEventListener("click", () => {
+    document.getElementById("graph-wrap").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+
+function updateAppNavigation(view) {
+  document.querySelectorAll("[data-app-view]").forEach((button) => {
+    button.classList.toggle("is-active", button.dataset.appView === view);
+  });
+}
+
+// 화면 전환은 주소를 쌓아 브라우저 뒤로 가기가 직전 화면(파트)으로 돌아오게 한다.
+function writeHash(hash) {
+  if (window.location.hash === hash) return;
+  history.pushState(null, "", hash);
+}
+
+function resetScroll() {
+  window.scrollTo({ top: 0 });
+  const main = document.querySelector(".main-panel");
+  if (main) main.scrollTop = 0;
+}
+
+function setAppView(view, options = {}) {
+  if (currentCaseId) lastCaseId = currentCaseId;
+  currentCaseId = null;
+  currentView = view;
+  els.layout.classList.remove("case-mode");
+  els.layout.classList.toggle("map-mode", view === "systems");
+  renderCaseDetail(null);
+  els.caseHub.hidden = view !== "cases";
+  els.systemMap.hidden = view !== "systems";
+  els.layout.hidden = view === "cases";
+  updateAppNavigation(view);
+  renderAppendixBar();
+  renderTree();
+  if (view === "systems") renderSystemMap();
+  // 부록의 전체 코드는 항상 전체 구조에서 시작한다. 지도에서 특정 코드로 갈 때만 resetNode:false.
+  if (view === "code" && options.resetNode !== false) {
+    navStack.length = 0;
+    selectNode("overview", { pushHistory: false, preserveScroll: false, preserveCase: true });
+  }
+  if (options.updateHash !== false) writeHash(view === "systems" ? mapHash() : `#${view}`);
+  resetScroll();
+}
+
+function selectCase(id, options = {}) {
+  const item = getCase(id);
+  if (!item) return;
+  currentCaseId = item.id;
+  lastCaseId = item.id;
+  currentView = "case";
+  els.layout.classList.add("case-mode");
+  els.layout.classList.remove("map-mode");
+  els.caseHub.hidden = true;
+  els.layout.hidden = false;
+  els.systemMap.hidden = true;
+  updateAppNavigation("cases");
+  renderCaseDetail(item);
+  renderAppendixBar();
+  renderTree();
+  if (options.updateHash !== false) writeHash(`#case=${encodeURIComponent(item.id)}`);
+  resetScroll();
+  selectNode(item.nodeId, { pushHistory: false, preserveScroll: false, preserveCase: true });
+}
+
+// 부록 화면 맨 위 막대: 지금 위치와, 읽던 파트로 돌아가는 길.
+function renderAppendixBar() {
+  const labels = { systems: "전체 시스템 지도", code: "전체 코드" };
+  const label = labels[currentView];
+  els.appendixBar.hidden = !label;
+  if (!label) {
+    els.appendixBar.innerHTML = "";
+    return;
+  }
+  const other = currentView === "systems" ? "code" : "systems";
+  const back = getCase(lastCaseId);
+  els.appendixBar.innerHTML = `
+    <div class="appendix-where"><span>부록</span><strong>${label}</strong></div>
+    <div class="appendix-actions">
+      <button type="button" class="text-link-button" data-appendix-other>${labels[other]} →</button>
+      <button type="button" class="appendix-back" data-appendix-back>${back ? `← ${escapeHtml(casePartLabel(back))}` : "← 내가 맡은 파트"}</button>
+    </div>`;
+  els.appendixBar.querySelector("[data-appendix-other]").addEventListener("click", () => setAppView(other));
+  els.appendixBar.querySelector("[data-appendix-back]").addEventListener("click", () => {
+    if (back) selectCase(back.id);
+    else setAppView("cases");
+  });
 }
 
 function renderTree() {
-  const tree = document.querySelector("#tree");
-  tree.innerHTML = "";
+  els.tree.innerHTML = "";
+  const query = treeSearchQuery.trim().toLocaleLowerCase("ko-KR");
+  let visibleItemCount = 0;
 
-  for (const group of treeGroups) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "tree-group";
-
-    const title = document.createElement("div");
-    title.className = "tree-title";
-    title.textContent = group.title;
-    wrapper.append(title);
-
-    for (const id of group.ids) {
-      const item = nodes[id];
-      if (!item) continue;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = `tree-item ${item.kind === "Class" ? "child" : ""}`;
-      button.textContent = item.title;
-      button.dataset.nodeId = id;
-      button.addEventListener("click", () => selectNode(id));
-      wrapper.append(button);
+  const addHeading = (text) => {
+    const heading = document.createElement("h3");
+    heading.className = "tree-section-title";
+    heading.textContent = text;
+    els.tree.appendChild(heading);
+  };
+  const addItem = (text, onClick, active, counts = true) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tree-item";
+    button.textContent = text;
+    if (active) {
+      button.classList.add("active");
+      button.setAttribute("aria-current", "true");
     }
+    button.addEventListener("click", onClick);
+    els.tree.appendChild(button);
+    if (counts) visibleItemCount += 1;
+  };
 
-    tree.append(wrapper);
-  }
-}
+  // 위: 내가 맡은 파트(게임 흐름 순서). 아래: 부록. 전체 코드 트리는 부록 화면에서만 펼친다.
+  addHeading("내가 맡은 파트");
+  cases
+    .filter((item) => !query || `${item.step} ${item.title}`.toLocaleLowerCase("ko-KR").includes(query))
+    .forEach((item) => addItem(casePartLabel(item), () => selectCase(item.id), item.id === currentCaseId));
 
-async function renderGraph(node, version) {
-  const graph = document.querySelector("#graph");
-  graph.className = "mermaid";
-  graph.textContent = "";
-
-  if (!window.mermaid) {
-    renderFallbackGraph(node);
+  addHeading("부록");
+  addItem("전체 시스템 지도", () => setAppView("systems"), currentView === "systems", false);
+  if (currentView !== "code") {
+    addItem("전체 코드", () => setAppView("code"), false, false);
+    finishTree();
     return;
   }
+  addHeading("부록 · 전체 코드");
 
-  try {
-    const { svg, bindFunctions } = await window.mermaid.render(`codemap-graph-${version}`, node.graph);
-    if (version !== renderVersion) return;
-    graph.innerHTML = svg;
-    bindFunctions?.(graph);
-    normalizeGraphLabelCase(node);
-    attachGraphNodeClicks(node);
-    attachGraphMethodClicks(node);
-  } catch (error) {
-    if (version === renderVersion) renderFallbackGraph(node, error.message);
+  treeGroups.forEach((group) => {
+    const groupMatches = group.title.toLocaleLowerCase("ko-KR").includes(query);
+    const visibleIds = group.ids.filter((id) => {
+      const node = nodes[id];
+      if (!node) return false;
+      return !query || groupMatches || node.title.toLocaleLowerCase("ko-KR").includes(query);
+    });
+
+    if (visibleIds.length === 0) return;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "tree-group";
+    const title = document.createElement("button");
+    title.type = "button";
+    title.className = "tree-title";
+    title.textContent = group.title;
+    title.setAttribute("aria-label", group.title);
+    const isExpanded = Boolean(query) || expandedTreeGroups.has(group.title);
+    title.setAttribute("aria-expanded", String(isExpanded));
+    wrapper.appendChild(title);
+
+    const items = document.createElement("div");
+    items.className = "tree-group-items";
+    items.hidden = !isExpanded;
+
+    title.addEventListener("click", () => {
+      if (expandedTreeGroups.has(group.title)) {
+        expandedTreeGroups.delete(group.title);
+      } else {
+        expandedTreeGroups.add(group.title);
+      }
+      renderTree();
+    });
+
+    visibleIds.forEach((id) => {
+      const node = nodes[id];
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `tree-item ${node.kind === "class" ? "child" : ""}`;
+      button.dataset.id = id;
+      button.textContent = codeOwnerTag[node.owner] ? `${node.title} · ${codeOwnerTag[node.owner].tree}` : node.title;
+      button.addEventListener("click", () => selectNode(id));
+      if (id === currentNodeId) button.classList.add("active");
+      items.appendChild(button);
+      visibleItemCount += 1;
+    });
+
+    wrapper.appendChild(items);
+    els.tree.appendChild(wrapper);
+  });
+
+  finishTree();
+
+  function finishTree() {
+    if (visibleItemCount > 0) return;
+    const empty = document.createElement("p");
+    empty.className = "tree-empty";
+    empty.textContent = "일치하는 파트나 코드가 없습니다.";
+    els.tree.appendChild(empty);
   }
 }
 
-function attachGraphNodeClicks(node) {
-  const graph = document.querySelector("#graph");
-  const svg = graph.querySelector("svg");
-  if (!svg) return;
-
-  const targets = getGraphClickTargets(node);
-  const textNodes = [...svg.querySelectorAll("text, tspan, span")];
-
-  for (const target of targets) {
-    for (const textNode of textNodes) {
-      if (!isGraphLabelMatch(textNode.textContent, target.label)) continue;
-
-      const clickable = textNode.closest("g.node, g.classGroup, g.cluster, g") || textNode;
-      clickable.classList.add("graph-clickable");
-      clickable.setAttribute("role", "button");
-      clickable.setAttribute("tabindex", "0");
-      clickable.setAttribute("aria-label", `${target.label} 열기`);
-      clickable.addEventListener("click", (event) => {
-        event.stopPropagation();
-        selectNode(target.id);
-      });
-      clickable.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        event.stopPropagation();
-        selectNode(target.id);
-      });
+async function selectNode(id, options = {}) {
+  const node = nodes[id];
+  if (!node) return;
+  if (!options.preserveCase) {
+    const leavingCase = Boolean(currentCaseId);
+    if (leavingCase) lastCaseId = currentCaseId;
+    currentCaseId = null;
+    els.layout.classList.remove("case-mode");
+    renderCaseDetail(null);
+    if (leavingCase) {
+      currentView = "code";
+      updateAppNavigation("code");
+      renderAppendixBar();
+      renderTree();
+      writeHash("#code");
     }
   }
+  const scrollState = captureScrollState();
+  const shouldPushHistory = options.pushHistory !== false && currentNodeId && currentNodeId !== id;
+  if (shouldPushHistory) navStack.push(currentNodeId);
+  currentNodeId = id;
+  updateBackButton();
+  document.querySelectorAll(".tree-item[data-id]").forEach((item) => item.classList.toggle("active", item.dataset.id === id));
+  els.title.textContent = node.title;
+  els.summary.textContent = codeOwnerTag[node.owner] ? `${codeOwnerTag[node.owner].summary} · ${node.summary || ""}` : node.summary || "";
+  els.intent.textContent = node.intent || "";
+  els.issue.textContent = node.issue || "";
+  els.final.textContent = node.final || "";
+  els.next.textContent = node.next || "";
+  renderScripts(node);
+  renderMembers(node);
+  renderEvidence(node);
+  await renderGraph(node);
+  if (node.code && node.code.length) {
+    await loadCode(node.code[0], node.code[0].focus);
+  } else {
+    currentCodeFiles = [];
+    els.codePath.textContent = "";
+    els.codeActions.innerHTML = "";
+    els.codePreview.innerHTML = "<code>이 노드는 구조 설명 중심입니다. 핵심 스크립트에서 클래스를 선택하면 코드가 표시됩니다.</code>";
+  }
+  if (options.preserveScroll !== false) restoreScrollState(scrollState);
 }
 
-function attachGraphMethodClicks(node) {
-  const graph = document.querySelector("#graph");
-  const svg = graph.querySelector("svg");
-  if (!svg || !node.source) return;
 
-  const methods = getGraphMethods(node);
-  if (!methods.length) return;
-
-  const textNodes = [...svg.querySelectorAll("text, tspan, span.nodeLabel")];
-  for (const method of methods) {
-    for (const textNode of textNodes) {
-      if (textNode.children.length) continue;
-      const text = normalizeLabel(textNode.textContent);
-      if (!new RegExp(`^([+\\-#~]\\s*)?${escapeRegExp(method)}\\s*\\(`).test(text)) continue;
-
-      textNode.classList.add("graph-method-clickable");
-      textNode.setAttribute("role", "button");
-      textNode.setAttribute("tabindex", "0");
-      textNode.setAttribute("aria-label", `${method} 선언으로 이동`);
-      textNode.addEventListener("click", (event) => {
-        event.stopPropagation();
-        jumpToMethod(method);
-      });
-      textNode.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        event.stopPropagation();
-        jumpToMethod(method);
-      });
-    }
-  }
-}
-
-function normalizeGraphLabelCase(node) {
-  const graph = document.querySelector("#graph");
-  const svg = graph.querySelector("svg");
-  if (!svg) return;
-
-  const labels = getGraphLabels(node);
-  const textNodes = [...svg.querySelectorAll("text, tspan, span.nodeLabel")];
-
-  for (const textNode of textNodes) {
-    const current = normalizeLabel(textNode.textContent);
-    const match = labels.find((label) => current === normalizeLabel(label).toUpperCase());
-    if (match && textNode.children.length === 0) {
-      textNode.textContent = match;
-    }
-  }
-}
-
-function getGraphClickTargets(node) {
-  const ids = new Set([selectedId, ...(node.classes || [])]);
-  for (const target of getMermaidClickTargets(node)) {
-    if (nodes[target.id]) ids.add(target.id);
-  }
-
-  const targets = [...ids]
-    .filter((id) => nodes[id])
-    .map((id) => ({ id, label: nodes[id].title }));
-
-  for (const target of getMermaidClickTargets(node)) {
-    if (nodes[target.id]) targets.push(target);
-  }
-
-  return dedupeTargets(targets);
-}
-
-function getGraphLabels(node) {
-  const labels = new Set();
-  if (node?.title) labels.add(node.title);
-  for (const target of getGraphClickTargets(node)) labels.add(target.label);
-
-  const labelPattern = /\["([^"]+)"\]/g;
-  for (const match of node.graph.matchAll(labelPattern)) {
-    labels.add(match[1]);
-  }
-
-  return [...labels];
-}
-
-function getMermaidClickTargets(node) {
-  const labelsByKey = new Map();
-  const nodePattern = /(\w+)\["([^"]+)"\]/g;
-  for (const match of node.graph.matchAll(nodePattern)) {
-    labelsByKey.set(match[1], match[2]);
-  }
-
-  const clickTargets = [];
-  const clickPattern = /click\s+(\w+)\s+call\s+selectNode\("([^"]+)"\)/g;
-  for (const match of node.graph.matchAll(clickPattern)) {
-    const label = labelsByKey.get(match[1]) || nodes[match[2]]?.title;
-    if (label) clickTargets.push({ id: match[2], label });
-  }
-
-  return clickTargets;
-}
-
-function dedupeTargets(targets) {
-  const seen = new Set();
-  return targets.filter((target) => {
-    const key = `${target.id}:${target.label}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+function renderScripts(node) {
+  els.scripts.innerHTML = "";
+  (node.classes || []).forEach((id) => {
+    const target = nodes[id];
+    if (!target) return;
+    const card = document.createElement("article");
+    card.className = "script-card";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = target.title;
+    button.addEventListener("click", () => selectNode(id));
+    const desc = document.createElement("p");
+    desc.textContent = target.summary || "핵심 스크립트";
+    card.append(button, desc);
+    els.scripts.appendChild(card);
   });
 }
 
-function isGraphLabelMatch(actual, expected) {
-  return normalizeLabel(actual) === normalizeLabel(expected);
+function renderMembers(node) {
+  const section = document.getElementById("member-section");
+  const list = document.getElementById("member-list");
+  const members = node.members || [];
+  section.hidden = members.length === 0;
+  list.innerHTML = members.map((member) => {
+    const isMethod = member.sig.includes("(");
+    return `<tr>
+      <th scope="row"><button type="button" class="member-jump" data-member="${escapeHtml(memberName(member.sig))}">${isMethod ? "함수" : "필드"} · <code>${escapeHtml(member.sig.replace(/^[+\-#~]/, ""))}</code></button></th>
+      <td>${escapeHtml(member.desc || "")}</td>
+    </tr>`;
+  }).join("");
+  list.querySelectorAll("[data-member]").forEach((button) => {
+    button.addEventListener("click", () => jumpToMethod(button.dataset.member));
+  });
+}
+
+function renderEvidence(node) {
+  els.evidence.innerHTML = "";
+  // 사례 화면에서는 맨 위 대표 영상을 아래 목록에서 빼서 같은 화면이 두 번 나오지 않게 한다.
+  const activeCase = currentCaseId ? getCase(currentCaseId) : null;
+  const heroItem = activeCase && activeCase.heroMedia ? evidence[activeCase.heroMedia] : null;
+  const items = (node.evidence || []).filter((item) => item !== heroItem);
+  els.evidenceSection.querySelector("h2").textContent = activeCase ? "추가 실행 화면" : "실행 화면";
+  els.evidenceSection.hidden = items.length === 0;
+  items.forEach((item) => {
+    const media = mediaOf(item);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "evidence-item";
+    button.innerHTML = `<img src="${escapeHtml(media.poster)}" alt="" loading="lazy">${media.video ? '<span class="play-badge" aria-hidden="true">▶</span>' : ""}<span>${escapeHtml(item.caption)}</span>`;
+    button.addEventListener("click", () => openMedia(item));
+    els.evidence.appendChild(button);
+  });
+}
+
+async function renderGraph(node) {
+  els.graph.className = "mermaid";
+  els.graph.removeAttribute("data-processed");
+  els.graph.textContent = node.graph || "flowchart TD\nempty[No graph]";
+  try {
+    await mermaid.run({ nodes: [els.graph] });
+    captureGraphBaseSize();
+    applyGraphScale();
+    attachGraphClicks(node);
+  } catch (err) {
+    renderGraphFallback(node);
+  }
+}
+
+function renderGraphFallback(node) {
+  const classButtons = (node.classes || []).map((id) => {
+    const target = nodes[id];
+    if (!target) return "";
+    return `<button type="button" data-node-id="${escapeHtml(id)}">${escapeHtml(target.title)}</button>`;
+  }).join("");
+  els.graph.className = "graph-fallback";
+  els.graph.innerHTML = `
+    <p class="graph-fallback-kicker">STRUCTURE SUMMARY</p>
+    <strong>${escapeHtml(node.title)}</strong>
+    <p>${escapeHtml(node.summary || "")}</p>
+    <div class="graph-fallback-nodes">${classButtons || "<span>이 노드에는 연결된 클래스가 없습니다.</span>"}</div>
+    <p class="graph-fallback-note">그래프 라이브러리를 불러올 수 없는 환경에서도, 관련 클래스와 코드 탐색은 계속 사용할 수 있습니다.</p>
+  `;
+  els.graph.querySelectorAll("[data-node-id]").forEach((button) => {
+    button.addEventListener("click", () => selectNode(button.dataset.nodeId));
+  });
+}
+
+function attachGraphClicks(node) {
+  const labels = new Map();
+  Object.entries(nodes).forEach(([id, item]) => labels.set(normalizeLabel(item.title), id));
+  (node.classes || []).forEach((id) => {
+    if (nodes[id]) labels.set(normalizeLabel(nodes[id].title), id);
+  });
+
+  els.graph.querySelectorAll("g.node, g.classGroup").forEach((group) => {
+    const label = normalizeLabel(group.textContent || "");
+    const target = labels.get(label);
+    if (!target) return;
+    group.classList.add("graph-clickable");
+    group.addEventListener("click", () => selectNode(target));
+  });
+
+  const currentMethods = collectCurrentMethods();
+  els.graph.querySelectorAll("text, span").forEach((textNode) => {
+    const label = textNode.textContent || "";
+    const method = currentMethods.find((name) => label.includes(name));
+    if (!method) return;
+    const clickable = textNode.closest("g") || textNode;
+    clickable.classList.add("graph-method-clickable");
+    clickable.addEventListener("click", (event) => {
+      event.stopPropagation();
+      jumpToMethod(method);
+    });
+  });
 }
 
 function normalizeLabel(value) {
-  return String(value || "").replace(/\s+/g, " ").trim();
+  return value
+    .replace(/[+#+\-()[\]{}:,]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/\s*&\s*/g, " ")
+    .replace(/\s*\/\s*/g, " ");
 }
 
-function renderFallbackGraph(node, message = "") {
-  const graph = document.querySelector("#graph");
-  graph.className = "fallback-graph";
-  graph.innerHTML = "";
+function collectCurrentMethods() {
+  const node = nodes[currentNodeId];
+  const methods = [];
+  (node?.code || []).forEach((file) => methods.push(...(file.methods || [])));
+  (node?.members || []).forEach((member) => {
+    if (member.sig.includes("(")) methods.push(memberName(member.sig));
+  });
+  return [...new Set(methods)];
+}
 
-  if (message) {
-    const note = document.createElement("div");
-    note.className = "fallback-node";
-    note.innerHTML = `<strong>다이어그램을 표시할 수 없습니다</strong><span>${escapeHtml(message)}</span>`;
-    graph.append(note);
-  }
-
-  for (const id of node.classes || []) {
-    const item = nodes[id];
-    if (!item) continue;
+async function loadCode(file, focus) {
+  currentCodeFiles = [file];
+  els.codePath.innerHTML = `<a href="${repoBase}${sourceBase}${file.path}" target="_blank" rel="noreferrer">${sourceBase}${file.path}</a>`;
+  els.codeActions.innerHTML = "";
+  // 노드에 파일이 여러 개면 모든 파일의 함수 버튼을 보여 주고, 누르면 그 함수가 정의된 파일로 이동한다.
+  const node = nodes[currentNodeId];
+  const files = node?.code?.length ? node.code : [file];
+  [...new Set(files.flatMap((item) => item.methods || []))].forEach((method) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "fallback-node";
-    button.innerHTML = `<strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.summary || item.kind)}</span>`;
-    button.addEventListener("click", () => selectNode(id));
-    graph.append(button);
-  }
-}
-
-async function loadCodePreview(node, version) {
-  const preview = document.querySelector("#code-preview");
-  const link = document.querySelector("#code-link");
-  renderMethodChips([]);
-
-  if (!node.source) {
-    preview.textContent = "핵심 클래스에서 항목을 선택하면 코드가 표시됩니다.";
-    link.href = node.doc ? repoBase + node.doc : "https://github.com/SJ97p/EscapeFromEternalReturn-CodeMap";
-    link.textContent = node.doc ? "문서 열기" : "GitHub";
-    return;
-  }
-
-  link.href = repoBase + node.source;
-  link.textContent = node.title === "StorageData" ? "사용처 열기" : "원본 파일 열기";
-  preview.textContent = "코드를 불러오는 중입니다.";
-
-  try {
-    const response = await fetch(encodeURI(node.source));
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-    const text = await response.text();
-    if (version !== renderVersion) return;
-    renderCodePreview(text);
-    renderMethodChips(getGraphMethods(node));
-  } catch (error) {
-    if (version !== renderVersion) return;
-    preview.textContent = `${node.source}\n\n코드를 불러오지 못했습니다 (${error.message}). 링크에서 파일을 확인할 수 있습니다.`;
-  }
-}
-
-function renderMethodChips(methods) {
-  const container = document.querySelector("#code-methods");
-  container.innerHTML = "";
-
-  for (const method of methods) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "method-chip";
     button.textContent = method;
     button.addEventListener("click", () => jumpToMethod(method));
-    container.append(button);
-  }
-}
-
-function renderCodePreview(text) {
-  const preview = document.querySelector("#code-preview");
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  preview.innerHTML = lines
-    .map((line, index) => {
-      const lineNumber = index + 1;
-      return `<span class="code-line" data-line="${lineNumber}"><span class="line-number">${lineNumber}</span><span class="line-code">${highlightCSharp(line) || " "}</span></span>`;
-    })
-    .join("");
-}
-
-async function jumpToMethod(methodName) {
-  const version = renderVersion;
-  await codeReady;
-  if (version !== renderVersion) return;
-  const preview = document.querySelector("#code-preview");
-  const line = findMethodLine(methodName);
-  if (!line) return;
-
-  preview.querySelectorAll(".active-line").forEach((item) => item.classList.remove("active-line"));
-  const target = preview.querySelector(`[data-line="${line}"]`);
-  if (!target) return;
-
-  target.classList.add("active-line");
-  target.scrollIntoView({ block: "center", behavior: "smooth" });
-
-  window.setTimeout(() => {
-    target.classList.remove("active-line");
-  }, 1800);
-}
-
-function findMethodLine(name) {
-  const rows = [...document.querySelectorAll("#code-preview .code-line")];
-  const lines = rows.map((row) => row.querySelector(".line-code").textContent);
-  const codeLines = lines.join("\n").replace(
-    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
-    (token) => token.replace(/[^\n]/g, " ")
-  ).split("\n");
-  const escaped = escapeRegExp(name);
-  const typedMember = new RegExp(`^(?:\\[[^\\]]*\\]\\s*)*(?:[\\w<>,.\\[\\]?]+\\s+)+${escaped}\\s*(?:<[^>]+>)?\\s*(?:\\(|\\{|=>|;|=(?!=))`);
-  const enumMember = new RegExp(`^${escaped}\\s*(?:,|=|$)`);
-  const isEnum = nodes[selectedId]?.annotation === "enumeration";
-  const declaration = codeLines.findIndex((line) => {
-    const text = line.trim();
-    if (/^(?:return|if|else|var|await|new|throw|yield|case|using|foreach|for|while|switch)\b/.test(text)) return false;
-    return isEnum ? enumMember.test(text) : typedMember.test(text);
+    els.codeActions.appendChild(button);
   });
-  if (declaration >= 0) return declaration + 1;
 
-  const occurrence = new RegExp(`\\b${escaped}\\b`);
-  return lines.findIndex((line) => occurrence.test(line)) + 1;
+  const source = await getSource(file.path);
+  renderSource(source, focus);
+}
+
+async function getSource(path) {
+  try {
+    const response = await fetch(sourceBase + path);
+    if (response.ok) return response.text();
+  } catch (err) {
+    // 불러오지 못하면 아래 안내를 보여 준다.
+  }
+  return `// 코드 스냅샷을 불러오지 못했습니다.\n// Expected: ${sourceBase}${path}`;
+}
+
+function renderSource(source, focus) {
+  const lines = source.replace(/\r\n/g, "\n").split("\n");
+  const focusLine = findLine(lines, focus);
+  els.codePreview.innerHTML = lines.map((line, index) => {
+    const lineNo = index + 1;
+    const hit = focusLine && Math.abs(lineNo - focusLine) <= 1 ? " hit" : "";
+    return `<div class="code-line${hit}" data-line="${lineNo}"><span class="line-no">${lineNo}</span><code>${highlight(line)}</code></div>`;
+  }).join("");
+  if (focusLine) scrollToLine(focusLine);
+}
+
+// 현재 노드의 파일 중 그 이름을 "선언"한 파일을 먼저 찾고, 없으면 이름이 나오는 파일을 연다.
+async function jumpToMethod(method) {
+  const node = nodes[currentNodeId];
+  const files = node?.code?.length ? node.code : currentCodeFiles;
+  if (!files.length) return;
+  let target = null;
+  let fallback = null;
+  for (const file of files) {
+    const lines = (await getSource(file.path)).replace(/\r\n/g, "\n").split("\n");
+    if (findDeclarationIndex(lines, method) >= 0) { target = file; break; }
+    if (!fallback && findLine(lines, method) > 0) fallback = file;
+  }
+  const file = target || fallback || currentCodeFiles[0] || files[0];
+  if (file !== currentCodeFiles[0]) {
+    await loadCode(file, method);
+    return;
+  }
+  renderSource(await getSource(file.path), method);
 }
 
 function memberName(sig) {
-  return sig.slice(1).split("(")[0].trim().split(/\s+/).at(-1);
+  return sig.replace(/^[+\-#~]/, "").replace(/\(.*$/, "").trim().split(/\s+/).pop();
 }
 
-function getGraphMethods(node) {
-  return [...new Set((node.members || []).filter(({ sig }) => sig.includes("(")).map(({ sig }) => memberName(sig)))];
+// 이름의 선언 행(메서드·생성자·속성·필드·이벤트·타입). 호출부·주석·return 문은 제외한다.
+function findDeclarationIndex(lines, name) {
+  const n = escapeRegExp(name);
+  const typeDecl = new RegExp(`\\b(class|struct|interface|enum|record)\\s+${n}\\b`);
+  const memberDecl = new RegExp(`^(\\[[^\\]]*\\]\\s*)*([\\w<>\\[\\],.?]+\\s+)+_?${n}\\s*(<[^>]*>)?\\s*(\\(|\\{|=>|;|=(?!=))`);
+  const eventDecl = new RegExp(`\\bevent\\s+[\\w<>.,\\s]+\\s${n}\\b`);
+  return lines.findIndex((line) => {
+    const t = line.trim();
+    if (!t || /^(\/\/|\*|\/\*)/.test(t)) return false;
+    if (/^(return|if|else|var|await|new|throw|yield|case|using|foreach|for|while|switch)\b/.test(t)) return false;
+    return typeDecl.test(t) || eventDecl.test(t) || memberDecl.test(t);
+  });
 }
 
-function highlightCSharp(line) {
-  const keywordPattern =
-    /\b(abstract|as|base|bool|break|case|catch|class|const|continue|default|delegate|do|else|enum|event|false|finally|float|for|foreach|get|if|in|int|interface|internal|is|namespace|new|null|object|out|override|private|protected|public|readonly|return|set|static|string|struct|switch|this|throw|true|try|typeof|using|var|virtual|void|while)\b/;
-  const tokenPattern =
-    /\/\/.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?\b|\b[A-Z][A-Za-z0-9_]*\b|\b[A-Za-z_][A-Za-z0-9_]*(?=\s*\()|\b(abstract|as|base|bool|break|case|catch|class|const|continue|default|delegate|do|else|enum|event|false|finally|float|for|foreach|get|if|in|int|interface|internal|is|namespace|new|null|object|out|override|private|protected|public|readonly|return|set|static|string|struct|switch|this|throw|true|try|typeof|using|var|virtual|void|while)\b/g;
-
-  let html = "";
-  let cursor = 0;
-
-  for (const match of line.matchAll(tokenPattern)) {
-    const token = match[0];
-    html += escapeHtml(line.slice(cursor, match.index));
-    html += wrapCodeToken(token, keywordPattern);
-    cursor = match.index + token.length;
-  }
-
-  html += escapeHtml(line.slice(cursor));
-  return html;
+// 이동할 행: 선언 행을 우선하고, 없으면 이름이 처음 나오는 행, 그것도 없으면 0(이동 안 함).
+function findLine(lines, needle) {
+  if (!needle) return 1;
+  const declaration = findDeclarationIndex(lines, needle);
+  if (declaration >= 0) return declaration + 1;
+  const pattern = new RegExp(`\\b_?${escapeRegExp(needle)}\\b`);
+  const index = lines.findIndex((line) => pattern.test(line));
+  return index >= 0 ? index + 1 : 0;
 }
 
-function wrapCodeToken(token, keywordPattern) {
-  const escaped = escapeHtml(token);
-  if (token.startsWith("//")) return `<span class="tok-comment">${escaped}</span>`;
-  if (token.startsWith('"') || token.startsWith("'")) return `<span class="tok-string">${escaped}</span>`;
-  if (/^\d/.test(token)) return `<span class="tok-number">${escaped}</span>`;
-  if (keywordPattern.test(token)) return `<span class="tok-keyword">${escaped}</span>`;
-  if (/^[A-Z]/.test(token)) return `<span class="tok-type">${escaped}</span>`;
-  return `<span class="tok-method">${escaped}</span>`;
+function scrollToLine(lineNo) {
+  requestAnimationFrame(() => {
+    const line = els.codePreview.querySelector(`[data-line="${lineNo}"]`);
+    if (!line) return;
+    const targetTop = line.offsetTop - els.codePreview.clientHeight * 0.45;
+    els.codePreview.scrollTop = Math.max(0, targetTop);
+  });
+}
+
+function highlight(line) {
+  let escaped = escapeHtml(line);
+  if (/^\s*\/\//.test(line)) return `<span class="com">${escaped}</span>`;
+  escaped = escaped.replace(/"([^"\\]|\\.)*"/g, (match) => `<span class="str">${match}</span>`);
+  escaped = escaped.replace(/\b(public|private|protected|internal|static|readonly|override|virtual|sealed|class|struct|interface|enum|void|bool|int|float|string|var|return|if|else|for|foreach|while|switch|case|break|continue|new|using|namespace|async|await|ref|out|in)\b/g, '<span class="kw">$1</span>');
+  escaped = escaped.replace(/\b(Vector2|Vector3|Quaternion|Transform|GameObject|NetworkObject|NetworkBehaviour|NetworkRunner|PlayerRef|List|Dictionary|HashSet)\b/g, '<span class="type">$1</span>');
+  return escaped;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function render() {
-  const version = ++renderVersion;
-  const node = nodes[selectedId] || nodes.overview;
-  const kind = node.kind === "Class" ? "클래스" : "시스템";
+function captureScrollState() {
+  const main = document.querySelector(".main-panel");
+  return {
+    windowX: window.scrollX,
+    windowY: window.scrollY,
+    mainTop: main ? main.scrollTop : 0,
+    mainLeft: main ? main.scrollLeft : 0,
+    graphTop: els.graphWrap ? els.graphWrap.scrollTop : 0,
+    graphLeft: els.graphWrap ? els.graphWrap.scrollLeft : 0,
+  };
+}
 
-  document.querySelector("#scope-label").textContent = kind;
-  document.querySelector("#graph-title").textContent = node.title;
-  document.querySelector("#breadcrumbs").textContent = selectedId === "overview" ? "전체 구조" : `${kind} / ${node.title}`;
-  document.querySelector("#detail-kind").textContent = kind;
-  document.querySelector("#detail-title").textContent = node.title;
-  document.querySelector("#detail-summary").textContent = node.summary;
-  document.querySelector(".detail-panel").classList.toggle("is-system", node.kind === "System");
-  for (const [id, value] of [
-    ["detail-problem", node.intent],
-    ["detail-solution", node.decision],
-    ["detail-final", node.final],
-    ["detail-next", node.next],
-  ]) {
-    const paragraph = document.getElementById(id);
-    paragraph.textContent = value || "";
-    paragraph.closest("section").hidden = !value;
-  }
-  document.querySelector("#graph-back").disabled = navigationStack.length === 0;
-
-  document.querySelectorAll(".tree-item").forEach((item) => {
-    item.classList.toggle("active", item.dataset.nodeId === selectedId);
+function restoreScrollState(state) {
+  requestAnimationFrame(() => {
+    const main = document.querySelector(".main-panel");
+    if (main) {
+      main.scrollTop = state.mainTop;
+      main.scrollLeft = state.mainLeft;
+    }
+    if (els.graphWrap) {
+      els.graphWrap.scrollTop = state.graphTop;
+      els.graphWrap.scrollLeft = state.graphLeft;
+    }
+    window.scrollTo(state.windowX, state.windowY);
   });
-
-  renderEvidence(node.evidence || []);
-  renderClassList(node.classes || []);
-  renderMembers(node);
-  codeReady = loadCodePreview(node, version);
-  renderGraph(node, version);
 }
 
-function mediaOf(item) {
-  if (!item.src.endsWith(".gif")) return { poster: item.src, video: "" };
-  const base = item.src.replace("assets/evidence/", "assets/evidence/media/").slice(0, -4);
-  return { poster: `${base}.jpg`, video: `${base}.mp4` };
-}
-
-function renderEvidence(items) {
-  const shell = document.getElementById("app-shell");
-  const heroKey = shell.dataset.heroMedia;
-  const visibleItems = items.filter((item) => item !== evidence[heroKey]);
-  const list = document.querySelector("#evidence-list");
-  document.querySelector("#evidence-section").hidden = visibleItems.length === 0;
-  document.querySelector("#evidence-heading").textContent = shell.classList.contains("case-mode") ? "추가 실행 화면" : "실행 화면";
-  list.innerHTML = "";
-
-  for (const item of visibleItems) {
-    const media = mediaOf(item);
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "evidence-card";
-    card.innerHTML = `<img src="${escapeHtml(media.poster)}" alt="" loading="lazy">${media.video ? '<span class="play-badge">▶ 재생</span>' : ""}<span class="evidence-caption">${escapeHtml(item.caption)}</span>`;
-    card.addEventListener("click", () => openMediaModal(item, card));
-    list.append(card);
-  }
-}
-
-function renderMembers(node) {
-  const list = document.getElementById("member-list");
-  const members = node.members || [];
-  document.getElementById("member-section").hidden = members.length === 0;
-  list.innerHTML = "";
-
-  for (const { sig, desc } of members) {
-    const row = document.createElement("tr");
-    const type = sig.includes("(") ? "함수" : node.annotation === "enumeration" ? "열거형 값" : "필드·속성";
-    const displaySignature = sig.replace(/~([^~]+)~/g, "<$1>");
-    row.innerHTML = `<th scope="row"><button type="button" class="member-jump"><span>${type}</span><code>${escapeHtml(displaySignature)}</code></button></th><td>${escapeHtml(desc)}</td>`;
-    row.querySelector("button").addEventListener("click", () => jumpToMethod(memberName(sig)));
-    list.append(row);
-  }
-}
-
-function renderClassList(classNames) {
-  const classList = document.querySelector("#class-list");
-  classList.innerHTML = "";
-  document.querySelector("#class-section").hidden = !classNames.some((id) => nodes[id]);
-
-  for (const className of classNames) {
-    const target = nodes[className];
-    if (!target) continue;
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "chip";
-    chip.textContent = target.title;
-    chip.addEventListener("click", () => selectNode(className));
-    classList.append(chip);
-  }
-}
-
-function openMediaModal(item, trigger) {
-  closeMediaModal();
-  const modal = document.querySelector("#media-modal");
-  const image = document.querySelector("#modal-image");
-  const video = document.querySelector("#modal-video");
+function openMedia(item) {
+  const modal = document.getElementById("media-modal");
   const media = mediaOf(item);
+  const image = document.getElementById("modal-image");
+  const video = document.getElementById("modal-video");
   image.hidden = Boolean(media.video);
   video.hidden = !media.video;
-  document.querySelector("#modal-caption").textContent = item.caption;
   if (media.video) {
     video.poster = media.poster;
     video.src = media.video;
+    video.play().catch(() => {});
   } else {
-    image.src = media.poster;
-    image.alt = item.caption;
+    image.src = item.src;
   }
-  activeMediaButton = trigger;
-  modal.classList.add("open");
-  modal.setAttribute("aria-hidden", "false");
-  document.querySelector("#modal-close").focus();
-  if (media.video) video.play().catch(() => {});
+  document.getElementById("modal-caption").textContent = item.caption;
+  modal.showModal();
 }
 
-function closeMediaModal() {
-  const modal = document.querySelector("#media-modal");
-  if (!modal.classList.contains("open")) return;
-  const image = document.querySelector("#modal-image");
-  const video = document.querySelector("#modal-video");
-  if (!video.hidden) {
-    video.pause();
-    video.removeAttribute("src");
-    video.removeAttribute("poster");
-    video.load();
+function captureGraphBaseSize() {
+  const svg = els.graph.querySelector("svg");
+  if (!svg) return;
+  const viewBox = svg.viewBox && svg.viewBox.baseVal;
+  const width = viewBox && viewBox.width ? viewBox.width : parseFloat(svg.getAttribute("width")) || svg.getBoundingClientRect().width || 760;
+  const height = viewBox && viewBox.height ? viewBox.height : parseFloat(svg.getAttribute("height")) || svg.getBoundingClientRect().height || 420;
+  graphBaseSize = { width: Math.max(width, 320), height: Math.max(height, 220) };
+}
+
+function applyGraphScale() {
+  const svg = els.graph.querySelector("svg");
+  if (svg) {
+    svg.style.width = `${graphBaseSize.width * graphScale}px`;
+    svg.style.height = `${graphBaseSize.height * graphScale}px`;
   }
-  image.removeAttribute("src");
-  modal.classList.remove("open");
-  modal.setAttribute("aria-hidden", "true");
-  activeMediaButton?.focus();
-  activeMediaButton = undefined;
+  els.graph.style.width = `${graphBaseSize.width * graphScale}px`;
+  els.graph.style.height = `${graphBaseSize.height * graphScale}px`;
+  document.getElementById("zoom-reset").textContent = `${Math.round(graphScale * 100)}%`;
 }
 
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+function setGraphScale(next) {
+  graphScale = Math.max(0.55, Math.min(2.4, next));
+  applyGraphScale();
 }
 
-function initResizableLayout() {
-  const shell = document.querySelector("#app-shell");
-  if (!shell) return;
+document.getElementById("zoom-out").addEventListener("click", () => setGraphScale(graphScale - 0.15));
+document.getElementById("zoom-in").addEventListener("click", () => setGraphScale(graphScale + 0.15));
+document.getElementById("zoom-reset").addEventListener("click", () => setGraphScale(1));
+els.graphWrap.addEventListener("wheel", (event) => {
+  if (!event.ctrlKey && !event.shiftKey) return;
+  event.preventDefault();
+  setGraphScale(graphScale + (event.deltaY < 0 ? 0.12 : -0.12));
+}, { passive: false });
 
-  const saved = readSavedLayout();
-  if (saved) applyLayout(saved);
-
-  document.querySelectorAll("[data-resizer]").forEach((handle) => {
-    handle.addEventListener("pointerdown", (event) => {
-      if (window.matchMedia("(max-width: 1100px)").matches) return;
-
-      const type = handle.dataset.resizer;
-      const canvas = document.querySelector(".canvas-panel");
-      const detail = document.querySelector(".detail-panel");
-      const code = document.querySelector(".code-panel");
-      const start = {
-        x: event.clientX,
-        graph: canvas.getBoundingClientRect().width,
-        detail: detail.getBoundingClientRect().width,
-        code: code.getBoundingClientRect().width,
-      };
-
-      handle.classList.add("active");
-      document.body.classList.add("resizing");
-      handle.setPointerCapture(event.pointerId);
-
-      const move = (moveEvent) => {
-        const delta = moveEvent.clientX - start.x;
-        const next = { graph: start.graph, detail: start.detail, code: start.code };
-
-        if (type === "graph-detail") {
-          next.graph = clamp(start.graph + delta, 260, start.graph + start.detail - 280);
-          next.detail = start.graph + start.detail - next.graph;
-        } else {
-          next.detail = clamp(start.detail + delta, 280, start.detail + start.code - 280);
-          next.code = start.detail + start.code - next.detail;
-        }
-
-        applyLayout(next);
-      };
-
-      const stop = () => {
-        handle.classList.remove("active");
-        document.body.classList.remove("resizing");
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", stop);
-        handle.removeEventListener("pointercancel", stop);
-        saveCurrentLayout();
-      };
-
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", stop);
-      handle.addEventListener("pointercancel", stop);
-    });
-
-    handle.addEventListener("dblclick", () => {
-      localStorage.removeItem("codeMapLayout");
-      shell.style.removeProperty("--graph-col");
-      shell.style.removeProperty("--detail-col");
-      shell.style.removeProperty("--code-col");
-    });
-  });
+function updateBackButton() {
+  const button = document.getElementById("nav-back");
+  if (!button) return;
+  button.disabled = navStack.length === 0;
 }
 
-function applyLayout({ graph, detail, code }) {
-  const shell = document.querySelector("#app-shell");
-  shell.style.setProperty("--graph-col", `${Math.round(graph)}px`);
-  shell.style.setProperty("--detail-col", `${Math.round(detail)}px`);
-  shell.style.setProperty("--code-col", `${Math.round(code)}px`);
+document.getElementById("nav-back").addEventListener("click", () => {
+  const previous = navStack.pop();
+  if (previous) selectNode(previous, { pushHistory: false });
+  updateBackButton();
+});
+
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  const enabled = document.body.classList.toggle("dark-theme");
+  document.getElementById("theme-toggle").textContent = enabled ? "White" : "Black";
+});
+
+document.getElementById("modal-close").addEventListener("click", () => document.getElementById("media-modal").close());
+document.getElementById("media-modal").addEventListener("close", () => {
+  const video = document.getElementById("modal-video");
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+});
+
+els.treeSearch.addEventListener("input", (event) => {
+  treeSearchQuery = event.target.value;
+  renderTree();
+});
+
+const defaultCodePanelWidth = 460;
+
+function setCodePanelWidth(width) {
+  const maximum = Math.min(820, window.innerWidth * 0.62);
+  const nextWidth = Math.max(320, Math.min(maximum, width));
+  els.layout.style.setProperty("--code-panel-width", `${Math.round(nextWidth)}px`);
+  els.codeResizer.setAttribute("aria-valuenow", String(Math.round(nextWidth)));
 }
 
-function saveCurrentLayout() {
-  const canvas = document.querySelector(".canvas-panel");
-  const detail = document.querySelector(".detail-panel");
-  const code = document.querySelector(".code-panel");
-  const layout = {
-    graph: Math.round(canvas.getBoundingClientRect().width),
-    detail: Math.round(detail.getBoundingClientRect().width),
-    code: Math.round(code.getBoundingClientRect().width),
-  };
-  localStorage.setItem("codeMapLayout", JSON.stringify(layout));
-}
+els.codeResizer.addEventListener("pointerdown", (event) => {
+  if (!window.matchMedia("(min-width: 1281px)").matches) return;
+  els.layout.classList.add("is-resizing");
+  els.codeResizer.setPointerCapture(event.pointerId);
+});
 
-function readSavedLayout() {
-  try {
-    const saved = JSON.parse(localStorage.getItem("codeMapLayout"));
-    if (!saved?.graph || !saved?.detail || !saved?.code) return null;
-    return saved;
-  } catch {
-    return null;
+els.codeResizer.addEventListener("pointermove", (event) => {
+  if (!els.layout.classList.contains("is-resizing")) return;
+  setCodePanelWidth(window.innerWidth - event.clientX);
+});
+
+function finishCodePanelResize(event) {
+  if (!els.layout.classList.contains("is-resizing")) return;
+  els.layout.classList.remove("is-resizing");
+  if (els.codeResizer.hasPointerCapture(event.pointerId)) {
+    els.codeResizer.releasePointerCapture(event.pointerId);
   }
 }
 
-function clamp(value, min, max) {
-  return Math.min(Math.max(value, min), max);
+els.codeResizer.addEventListener("pointerup", finishCodePanelResize);
+els.codeResizer.addEventListener("pointercancel", finishCodePanelResize);
+els.codeResizer.addEventListener("dblclick", () => setCodePanelWidth(defaultCodePanelWidth));
+els.codeResizer.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home") return;
+  event.preventDefault();
+  if (event.key === "Home") {
+    setCodePanelWidth(defaultCodePanelWidth);
+    return;
+  }
+  const current = parseFloat(getComputedStyle(els.layout).getPropertyValue("--code-panel-width")) || defaultCodePanelWidth;
+  setCodePanelWidth(current + (event.key === "ArrowLeft" ? 24 : -24));
+});
+
+setCodePanelWidth(defaultCodePanelWidth);
+
+window.selectNode = selectNode;
+document.querySelectorAll("[data-app-view]").forEach((button) => {
+  button.addEventListener("click", () => setAppView(button.dataset.appView));
+});
+
+function openInitialView() {
+  const hash = decodeURIComponent(window.location.hash || "");
+  const caseMatch = hash.match(/^#case=(.+)$/);
+  if (caseMatch && getCase(caseMatch[1])) {
+    selectCase(caseMatch[1], { updateHash: false });
+    return;
+  }
+  const mapMatch = hash.match(/^#map=(.+)$/);
+  if (hash === "#systems" || mapMatch) {
+    const [first, second] = mapMatch ? mapMatch[1].split("/") : [];
+    mapState.mode = first === "mine" ? "mine" : "all";
+    mapState.axis = first && first !== "mine" && mapAxisById(first) ? first : null;
+    mapState.node = mapState.axis && second && systemMap.nodes[second] ? second : null;
+    setAppView("systems", { updateHash: false });
+    return;
+  }
+  if (hash === "#code") {
+    setAppView(hash.slice(1), { updateHash: false });
+    return;
+  }
+  setAppView("cases", { updateHash: false });
 }
 
-document.querySelector("#reset-view").addEventListener("click", () => selectNode("overview"));
-document.querySelector("#graph-back").addEventListener("click", goBack);
-document.querySelector("#modal-close").addEventListener("click", closeMediaModal);
-document.querySelector("#media-modal").addEventListener("click", (event) => {
-  if (event.target.id === "media-modal") closeMediaModal();
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeMediaModal();
-});
-
-window.mermaid?.initialize({
-  startOnLoad: false,
-  securityLevel: "loose",
-  theme: "base",
-  themeVariables: {
-    primaryColor: "#e8f1ff",
-    primaryTextColor: "#17202e",
-    primaryBorderColor: "#2166c2",
-    lineColor: "#667085",
-    secondaryColor: "#e8f7f4",
-    tertiaryColor: "#fff7ed",
-    fontFamily: "Segoe UI, Noto Sans KR, Arial",
-  },
-});
-
-initResizableLayout();
+renderCaseCards();
 renderTree();
-render();
+if (window.location.hash.startsWith("#case=")) openInitialView();
+else selectNode("overview", { pushHistory: false, preserveScroll: false, preserveCase: true }).then(openInitialView);
+window.addEventListener("popstate", openInitialView);
