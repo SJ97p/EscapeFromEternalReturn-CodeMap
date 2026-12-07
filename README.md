@@ -49,15 +49,15 @@ flowchart TB
       CHAR["캐릭터 스킬·기본 공격·버프"]:::team
       MON["몬스터·보스 AI"]:::team
     end
-    subgraph A3["금지구역·탈출"]
-      direction TB
-      RZ["금지구역"]:::team
-      HL["하이퍼루프·탈출"]:::team
-    end
-    subgraph A4["파밍"]
+    subgraph A3["파밍"]
       direction TB
       LOOT["상자 루팅 테이블"]:::mine
       MOVE["저장공간 이동 규칙"]:::mine
+    end
+    subgraph A4["금지구역·탈출"]
+      direction TB
+      RZ["금지구역"]:::team
+      HL["하이퍼루프·탈출"]:::team
     end
     subgraph A5["탈출 뒤 보관"]
       direction TB
@@ -71,8 +71,8 @@ flowchart TB
     end
     ZONE ~~~ SPAWN ~~~ API ~~~ SIGHT
     CHAR ~~~ MON
-    RZ ~~~ HL
     LOOT ~~~ MOVE
+    RZ ~~~ HL
     STORE ~~~ SAVE
     TREE ~~~ CRAFT
     A1 --> A2 --> A3 --> A4 --> A5 --> A6
