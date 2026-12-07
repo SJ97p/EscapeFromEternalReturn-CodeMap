@@ -768,9 +768,9 @@ const cases = [
   {
     id: "zone-culling",
     step: "탐험",
-    scope: "지역(Region) 기반 Zone 활성화, 지역 인접 그래프, 현재 지역 판정, 몬스터·상자 스폰 배치, Zone 상태 API",
+    scope: "플레이어가 선 지역(Region)과 이웃 지역의 오브젝트 묶음(Zone)만 켜는 활성화, 지역 인접 그래프, 현재 지역 판정, 몬스터·상자 스폰 배치, Zone 상태 API",
     heroMedia: "zoneCulling",
-    heroStat: { value: "4.75ms → 2.75ms", label: "같은 게임 씬의 Update CPU (전체 Zone 활성 대비)", note: "개발 환경(9950X)에서 측정" },
+    heroStat: { value: "4.75ms → 2.75ms", label: "같은 게임 씬에서 Update에 걸린 CPU 시간 (모든 Zone을 켠 상태 대비)", note: "개발 환경(9950X)에서 측정" },
     title: "지금 있는 곳과 그 옆만 깨어 있는 맵",
     nodeId: "zone-culling",
     card: "지역을 옮겨 다니며 싸우고 줍는 탐험이 끊기지 않도록, 플레이어가 있는 지역과 바로 옆 지역만 깨워 두는 맵",
