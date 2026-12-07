@@ -847,8 +847,8 @@ const systemMap = {
   axes: [
     { id: "explore", title: "탐험", des: [1], nodes: ["zone", "spawn", "zoneApi", "sight"] },
     { id: "combat", title: "전투", des: [2], nodes: ["character", "monster"] },
-    { id: "restricted", title: "금지구역·탈출", des: [3], nodes: ["restrictedZone", "hyperloop"] },
     { id: "loot", title: "파밍", des: [4], nodes: ["lootTable", "itemMove"] },
+    { id: "restricted", title: "금지구역·탈출", des: [3], nodes: ["restrictedZone", "hyperloop"] },
     { id: "store", title: "탈출 뒤 보관", des: [5], nodes: ["storage", "save"] },
     { id: "craft", title: "제작", des: [6], nodes: ["craftTree", "crafting"] },
   ],
