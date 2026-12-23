@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace HBDinosaur_ER_Project.Crafting
 {
@@ -30,17 +31,21 @@ namespace HBDinosaur_ER_Project.Crafting
 
             visited.Add(itemId);
 
+            // 한 번에 여러 개가 나오는 제작법은 필요한 수량을 채울 만큼만 되풀이한다.
+            int amountPerCraft = Mathf.Max(1, recipe.ResultAmount);
+            int craftCount = Mathf.CeilToInt((float)needAmount / amountPerCraft);
+
             CraftTreeNode leftNode = BuildNode(
                 recipe.IngredientA.ItemId,
-                recipe.IngredientA.Amount * needAmount,
+                recipe.IngredientA.Amount * craftCount,
                 new HashSet<int>(visited));
 
             CraftTreeNode rightNode = BuildNode(
                 recipe.IngredientB.ItemId,
-                recipe.IngredientB.Amount * needAmount,
+                recipe.IngredientB.Amount * craftCount,
                 new HashSet<int>(visited));
 
-            node.SetChildren(leftNode, rightNode);
+            node.SetChildren(leftNode, rightNode, craftCount * amountPerCraft);
             return node;
         }
     }

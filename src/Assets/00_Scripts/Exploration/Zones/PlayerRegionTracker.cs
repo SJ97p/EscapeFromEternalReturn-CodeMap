@@ -20,6 +20,10 @@ namespace HBDinosaur_ER_Project.Player
         [SerializeField] private float groundCheckDistance = 2.0f;
         [SerializeField] private LayerMask groundLayer;
 
+        // 턱이나 틈을 지날 때 바닥을 잠깐 놓쳐도 지역이 바뀐 것으로 보지 않는 시간(초).
+        private const float LostGroundGrace = 0.5f;
+        private float lostGroundTime;
+
         private PlayerStat stat;
 
         private void Awake()
@@ -29,18 +33,16 @@ namespace HBDinosaur_ER_Project.Player
 
         private void FixedUpdate()
         {
-            bool hasGround = TryGetGroundRegion(out Region newRegion);
-
-            if (hasGround && newRegion != Region.None)
+            if (TryGetGroundRegion(out Region newRegion) && newRegion != Region.None)
             {
-                if (CurrentRegion != newRegion)
-                {
-                    SetRegion(newRegion);
-                }
+                lostGroundTime = 0f;
+                SetRegion(newRegion);
             }
             else
             {
-                SetRegion(Region.None);
+                lostGroundTime += Time.fixedDeltaTime;
+                if (lostGroundTime >= LostGroundGrace)
+                    SetRegion(Region.None);
             }
 
             RestrictedZoneCountdown.Tick(CurrentRegion, stat, Time.fixedDeltaTime);

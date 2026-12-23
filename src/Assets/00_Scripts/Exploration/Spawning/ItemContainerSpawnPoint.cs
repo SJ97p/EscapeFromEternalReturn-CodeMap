@@ -36,6 +36,7 @@ namespace HBDinosaur_ER_Project.Database
         public void Init()
         {
             SpawnPointData = new ItemContainerSpawnPointData(
+                containerType,
                 region,
                 transform.position,
                 transform.rotation,

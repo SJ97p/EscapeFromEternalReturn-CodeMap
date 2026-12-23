@@ -139,7 +139,7 @@ namespace HBDinosaur_ER_Project.Crafting
                 return;
             }
 
-            Debug.Log($"[CraftingWorkbenchUI] Try craft itemId={currentRootNode.ItemId}, amount={currentRootNode.NeedAmount}", this);
+            Debug.Log($"[CraftingWorkbenchUI] Try craft itemId={currentRootNode.ItemId}, amount={currentRootNode.ResultAmount}", this);
 
             var requiredItems = craftingService.GetRequiredItems(currentRootNode);
 
@@ -176,7 +176,7 @@ namespace HBDinosaur_ER_Project.Crafting
                 return;
             }
 
-            Debug.Log($"[CraftingWorkbenchUI] Craft success. itemId={currentRootNode.ItemId}, amount={currentRootNode.NeedAmount}", this);
+            Debug.Log($"[CraftingWorkbenchUI] Craft success. itemId={currentRootNode.ItemId}, amount={currentRootNode.ResultAmount}", this);
 
             if (UIItemMoveManager.Instance != null)
             {

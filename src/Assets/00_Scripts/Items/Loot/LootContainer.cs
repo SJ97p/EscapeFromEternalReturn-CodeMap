@@ -7,6 +7,7 @@ using UnityEngine;
 using HBDinosaur_ER_Project.Database;
 using HBDinosaur_ER_Project.Common;
 using HBDinosaur_ER_Project.Core;
+using HBDinosaur_ER_Project.InventoryView;
 
 namespace HBDinosaur_ER_Project.ItemLogic
 {
@@ -14,7 +15,7 @@ namespace HBDinosaur_ER_Project.ItemLogic
     public class LootContainer : MonoBehaviour
     {
         [SerializeField] private float rootDist = 2f;
-        [SerializeField] public ContainerType _containerType;
+        [SerializeField] private ContainerType _containerType;
 
         private GameObject player;
         private Storage lootStorage;
@@ -23,18 +24,38 @@ namespace HBDinosaur_ER_Project.ItemLogic
 
         private void Start()
         {
-            Initialize(new ItemContainerSpawnPointData(Database.Region.Hospital, transform.position, transform.rotation, Vector3.one));
+            // 씬에 바로 놓은 상자는 채워 주는 곳이 없어 스스로 채운다.
+            if (lootStorage == null)
+                Refill();
         }
 
-        /// <summary>상자를 생성 지점에 놓고 전리품을 새로 뽑아 채운다.</summary>
+        private void OnDisable()
+        {
+            // 꺼지면 거리 확인도 함께 멈추므로, 이 상자를 보여 주던 창은 여기서 닫는다.
+            checkPlayerDistance = null;
+
+            if (lootStorage == null || NewUIManager.Instance == null)
+                return;
+
+            TargetInventoryHud window = NewUIManager.Instance.Get<TargetInventoryHud>(UIPanelId.TargetInventory);
+            if (window != null && window.TargetStorage == lootStorage)
+                window.Close();
+        }
+
+        /// <summary>상자를 생성 지점에 놓고 그 종류의 전리품으로 채운다.</summary>
         public void Initialize(ItemContainerSpawnPointData spawnpoint)
+        {
+            _containerType = spawnpoint.ContainerType;
+            SetTransform(spawnpoint);
+            Refill();
+        }
+
+        /// <summary>앞의 내용물을 버리고 전리품을 새로 뽑아 채운다.</summary>
+        public void Refill()
         {
             player = GameObject.FindGameObjectWithTag("Player");
             lootStorage = new Storage(4, 3);
-            SetTransform(spawnpoint);
             FillStorageFromLootRuntime();
-
-            var slot = lootStorage.GetSlot(0, 0);
         }
 
         private void FillStorageFromLootRuntime()

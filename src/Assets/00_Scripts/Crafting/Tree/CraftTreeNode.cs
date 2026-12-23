@@ -6,6 +6,9 @@ namespace HBDinosaur_ER_Project.Crafting
         public int ItemId { get; private set; }
         public int NeedAmount { get; private set; }
 
+        /// <summary>필요한 만큼 만들었을 때 실제로 나오는 수량. 제작법이 없으면 0이다.</summary>
+        public int ResultAmount { get; private set; }
+
         public CraftTreeNode Left { get; private set; }
         public CraftTreeNode Right { get; private set; }
 
@@ -17,9 +20,10 @@ namespace HBDinosaur_ER_Project.Crafting
             NeedAmount = needAmount;
         }
 
-        /// <summary>이 항목의 왼쪽과 오른쪽 재료를 정한다.</summary>
-        public void SetChildren(CraftTreeNode left, CraftTreeNode right)
+        /// <summary>이 항목의 왼쪽과 오른쪽 재료, 만들면 나오는 수량을 정한다.</summary>
+        public void SetChildren(CraftTreeNode left, CraftTreeNode right, int resultAmount)
         {
+            ResultAmount = resultAmount;
             Left = left;
             Right = right;
         }

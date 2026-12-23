@@ -83,7 +83,6 @@ namespace HBDinosaur_ER_Project.ZoneSystem
                 if (container == null)
                     continue;
 
-                container.GetComponent<LootContainer>()._containerType = mark.containerType;
                 _activateContainer.Add(container);
             }
         }

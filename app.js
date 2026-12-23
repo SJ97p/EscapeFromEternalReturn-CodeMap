@@ -495,7 +495,7 @@ Object.assign(nodes, {
     summary: "고른 장비에서 가장 아래 재료까지 따라 내려가 제작 트리를 완성합니다.",
     source: "src/Assets/00_Scripts/Crafting/Tree/CraftTreeBuilder.cs",
     classes: ["CraftTreeNode", "CraftTreeLayout", "CraftTreeRenderer", "CraftingService"],
-    intent: "아이템의 레시피를 찾아 재료 두 가지를 붙이고, 재료마다 같은 일을 되풀이합니다. 필요한 수량은 내려가면서 곱합니다. 지나온 길에 같은 아이템이 또 나오면 멈춰서, 레시피가 돌고 돌아도 끝납니다.",
+    intent: "아이템의 레시피를 찾아 재료 두 가지를 붙이고, 재료마다 같은 일을 되풀이합니다. 한 번에 여러 개가 나오는 레시피는 필요한 수량을 채울 만큼만 되풀이하도록 재료 수량을 정합니다. 지나온 길에 같은 아이템이 또 나오면 멈춰서, 레시피가 돌고 돌아도 끝납니다.",
     links: ["CraftTreeBuilder --> CraftTreeNode"],
     members: [
       { sig: "-CraftRecipeDatabase recipeDatabase", desc: "아이템 ID로 레시피를 찾는 목록입니다." },
@@ -513,10 +513,11 @@ Object.assign(nodes, {
     members: [
       { sig: "+int ItemId", desc: "이 칸의 아이템 ID입니다." },
       { sig: "+int NeedAmount", desc: "이 아이템이 몇 개 필요한지입니다." },
+      { sig: "+int ResultAmount", desc: "필요한 만큼 만들었을 때 실제로 나오는 수량입니다. 레시피가 없으면 0입니다." },
       { sig: "+CraftTreeNode Left", desc: "첫 번째 재료입니다." },
       { sig: "+CraftTreeNode Right", desc: "두 번째 재료입니다." },
       { sig: "+bool IsCraftable", desc: "아래에 재료가 달린 제작 아이템인지 알려 줍니다. 재료를 충분히 가졌는지는 CraftingService.CanCraft가 확인합니다." },
-      { sig: "+SetChildren(left, right)", desc: "재료 두 가지를 붙입니다." },
+      { sig: "+SetChildren(left, right, resultAmount)", desc: "재료 두 가지를 붙이고, 만들면 나오는 수량을 적습니다." },
     ],
   }),
   CraftTreeLayout: cls({
@@ -878,7 +879,7 @@ Object.assign(nodes, {
     intent: "구역 켜기, 지역 음악과 음성, 금지구역에서 버틸 시간이 모두 같은 판정을 씁니다. 버틸 시간의 규칙은 팀원이 구현했습니다.",
     links: ["ZoneController --> PlayerRegionTracker"],
     members: [
-      { sig: "+Region CurrentRegion", desc: "지금 있는 지역입니다. 어느 지역도 밟고 있지 않으면 None입니다." },
+      { sig: "+Region CurrentRegion", desc: "지금 있는 지역입니다. 바닥을 잠깐 놓치면 그대로 두고, 0.5초 넘게 어느 지역도 밟지 않으면 None입니다." },
       { sig: "+Action~Region~ OnRegionChanged", desc: "지역이 바뀌면 새 지역을 알리는 이벤트입니다." },
       { sig: "+RestrictedZoneCountdown RestrictedZoneCountdown", desc: "금지구역에서 버틸 시간을 줄입니다. 현재 지역을 매번 넘겨줍니다." },
       { sig: "+SetRegion(newRegion)", desc: "지역이 정말 바뀌었을 때만 기록하고 알립니다. 하이퍼루프로 도착했을 때도 부릅니다." },
@@ -963,7 +964,7 @@ Object.assign(nodes, {
       { sig: "+Region RegionType", desc: "이 구역이 어느 지역인지 알려 줍니다." },
       { sig: "-ZoneMonsterSpawnTable _spawnTable", desc: "이 지역에 나올 몬스터와 그 비율입니다." },
       { sig: "-SpawnMonster()", desc: "구역 안의 표시점마다 몬스터를 놓습니다." },
-      { sig: "-SpawnItemContainer()", desc: "구역 안의 표시점마다 상자를 놓고 종류를 정합니다." },
+      { sig: "-SpawnItemContainer()", desc: "구역 안의 표시점마다 그 표시점에 정해 둔 종류의 상자를 놓습니다." },
       { sig: "-HandleMonsterDead(monster)", desc: "죽은 몬스터를 목록에서 뺍니다." },
     ],
   }),

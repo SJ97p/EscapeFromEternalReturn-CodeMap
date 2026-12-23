@@ -49,7 +49,7 @@ namespace HBDinosaur_ER_Project.Crafting
                         return false;
                 }
 
-                return storageAdapter.AddItem(rootNode.ItemId, rootNode.NeedAmount);
+                return storageAdapter.AddItem(rootNode.ItemId, rootNode.ResultAmount);
             });
         }
 
