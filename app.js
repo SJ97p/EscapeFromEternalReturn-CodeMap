@@ -494,9 +494,9 @@ Object.assign(nodes, {
     title: "CraftTreeBuilder",
     summary: "고른 장비에서 가장 아래 재료까지 따라 내려가 제작 트리를 완성합니다.",
     source: "src/Assets/00_Scripts/Crafting/Tree/CraftTreeBuilder.cs",
-    classes: ["CraftTreeNode", "CraftTreeLayout", "CraftTreeRenderer", "CraftingService"],
+    classes: ["CraftRecipeDatabase", "CraftTreeNode", "CraftTreeLayout", "CraftTreeRenderer", "CraftingService"],
     intent: "아이템의 레시피를 찾아 재료 두 가지를 붙이고, 재료마다 같은 일을 되풀이합니다. 한 번에 여러 개가 나오는 레시피는 필요한 수량을 채울 만큼만 되풀이하도록 재료 수량을 정합니다. 지나온 길에 같은 아이템이 또 나오면 멈춰서, 레시피가 돌고 돌아도 끝납니다.",
-    links: ["CraftTreeBuilder --> CraftTreeNode"],
+    links: ["CraftTreeBuilder --> CraftTreeNode", "CraftTreeBuilder --> CraftRecipeDatabase"],
     members: [
       { sig: "-CraftRecipeDatabase recipeDatabase", desc: "아이템 ID로 레시피를 찾는 목록입니다." },
       { sig: "+CraftTreeBuilder(recipeDatabase)", desc: "사용할 레시피 목록을 받습니다." },
@@ -957,9 +957,9 @@ Object.assign(nodes, {
     title: "Zone",
     summary: "지역 하나의 오브젝트 묶음입니다. 처음 켜질 때 몬스터와 상자를 놓습니다.",
     source: "src/Assets/00_Scripts/Exploration/Zones/Zone.cs",
-    classes: ["ZoneController", "RegionZoneEntry"],
+    classes: ["ZoneController", "RegionZoneEntry", "MonsterSpawner", "ItemContainerSpawner"],
     intent: "맵, 몬스터, 상자가 같은 묶음 안에 있어, 구역 하나를 끄면 함께 멈춥니다. 몬스터 종류는 지역마다 정한 비율로 뽑습니다.",
-    links: ["ZoneController --> Zone"],
+    links: ["ZoneController --> Zone", "Zone --> MonsterSpawner", "Zone --> ItemContainerSpawner"],
     members: [
       { sig: "+Region RegionType", desc: "이 구역이 어느 지역인지 알려 줍니다." },
       { sig: "-ZoneMonsterSpawnTable _spawnTable", desc: "이 지역에 나올 몬스터와 그 비율입니다." },
@@ -1002,6 +1002,123 @@ Object.assign(nodes, {
       { sig: "+RestrictedArea", desc: "금지구역입니다. 지도에 붉게 칠합니다." },
       { sig: "+NormalArea", desc: "평소 상태입니다. 지도의 처음 색입니다." },
       { sig: "+WarningArea", desc: "곧 금지될 지역입니다. 지도 색만 정해져 있고, 이 상태로 바꾸는 코드는 없습니다." },
+    ],
+  }),
+  MonsterSpawner: cls({
+    title: "MonsterSpawner",
+    summary: "구역이 처음 켜질 때, 정해진 자리마다 몬스터를 놓습니다.",
+    source: "src/Assets/00_Scripts/Exploration/Spawning/MonsterSpawner.cs",
+    classes: ["Zone", "ItemContainerSpawner"],
+    intent: "어떤 몬스터를 어디에 놓을지는 Zone이 정합니다. 여기서는 받은 목록대로 꺼내 놓기만 합니다.",
+    final: "몬스터는 새로 만들지 않고 보관해 둔 것을 꺼내 쓰며, 놓을 때 자리와 능력치를 다시 정합니다.",
+    links: ["Zone --> MonsterSpawner"],
+    members: [
+      { sig: "+Spawn(spawnPoints, parent) List~GameObject~", desc: "자리 목록대로 몬스터를 놓고, 구역과 함께 꺼지도록 구역 아래에 둡니다." },
+      { sig: "-SpawnOne(spawnPoint) GameObject", desc: "종류에 맞는 몬스터를 꺼내 자리와 능력치를 정합니다." },
+    ],
+  }),
+  ItemContainerSpawner: cls({
+    title: "ItemContainerSpawner",
+    summary: "구역 안의 정해진 자리에 전리품 상자를 놓고 내용물을 준비시킵니다.",
+    source: "src/Assets/00_Scripts/Exploration/Spawning/ItemContainerSpawner.cs",
+    classes: ["Zone", "LootContainer", "MonsterSpawner"],
+    intent: "상자를 놓는 일만 맡고, 무엇이 들어갈지는 상자에 맡깁니다.",
+    links: ["Zone --> ItemContainerSpawner", "ItemContainerSpawner ..> LootContainer"],
+    members: [
+      { sig: "+SpawnOne(spawnPoint, parent) GameObject", desc: "상자를 꺼내 자리와 크기를 맞추고, 그 자리에 정한 종류로 채우게 합니다." },
+    ],
+  }),
+  LootContainer: cls({
+    title: "LootContainer",
+    summary: "플레이어가 여는 전리품 상자입니다. 열면 내용물 창을 띄우고, 멀어지면 닫습니다.",
+    source: "src/Assets/00_Scripts/Items/Loot/LootContainer.cs",
+    classes: ["LootRuntime", "Storage", "LootAutoPickup", "ItemContainerSpawner"],
+    intent: "상자 안도 인벤토리와 같은 Storage 칸으로 만들어, 같은 이동 규칙으로 꺼내게 했습니다.",
+    decision: "상자와 시체는 보관했다가 다시 꺼내 씁니다. 비우지 않으면 앞에 들어 있던 전리품이 그대로 보입니다.",
+    final: "종류를 정한 뒤 한 번 채웁니다. 몬스터가 남기는 시체 상자는 죽을 때마다 비우고 새로 채웁니다. 상자가 사라지면 보고 있던 창도 닫습니다.",
+    links: ["LootContainer --> LootRuntime", "LootContainer *-- Storage"],
+    members: [
+      { sig: "-Storage lootStorage", desc: "상자 안의 칸 4×3개입니다." },
+      { sig: "+Initialize(spawnpoint)", desc: "놓을 자리의 상자 종류를 받아 그 종류로 채웁니다." },
+      { sig: "+Refill()", desc: "앞의 내용물을 버리고 새로 뽑아 채웁니다." },
+      { sig: "+Interact()", desc: "상자를 열어 내용물 창을 띄웁니다." },
+      { sig: "-CheckPlayerDistance()", desc: "플레이어가 멀어지면 창을 닫습니다." },
+    ],
+  }),
+  LootRuntime: cls({
+    title: "LootRuntime",
+    summary: "상자 종류에 맞는 전리품 표를 찾아 이번에 나올 아이템을 뽑습니다.",
+    source: "src/Assets/00_Scripts/Items/Loot/LootRuntime.cs",
+    classes: ["LootContainer", "LootTableSO"],
+    intent: "무엇이 얼마나 나올지는 데이터로 두고, 코드는 뽑기만 합니다.",
+    links: ["LootContainer --> LootRuntime", "LootRuntime --> LootTableSO"],
+    members: [
+      { sig: "+GetLootEntries(containerType) LootEntry[]", desc: "상자 종류에 맞춰 새로 뽑은 아이템과 수량을 줍니다." },
+      { sig: "+InitializeLoot(containerType)", desc: "종류에 맞는 표를 찾아 뽑습니다. 표가 없으면 빈 상자로 둡니다." },
+    ],
+  }),
+  LootTableSO: cls({
+    title: "LootTableSO",
+    summary: "상자 종류마다 나올 수 있는 아이템과 확률을 적어 둔 표입니다.",
+    source: "src/Assets/00_Scripts/DataManagement/Items/LootTableSO.cs",
+    classes: ["LootRuntime"],
+    intent: "상자 구성을 바꿀 때 코드를 고치지 않고 표만 고치게 했습니다.",
+    links: ["LootRuntime --> LootTableSO"],
+    members: [
+      { sig: "+ContainerType ContainerType", desc: "이 표를 쓰는 상자의 종류입니다." },
+      { sig: "+Roll() LootEntry[]", desc: "후보마다 따로 확률을 굴려, 나온 아이템과 수량을 줍니다." },
+    ],
+  }),
+  CraftingWorkbenchUI: cls({
+    title: "CraftingWorkbenchUI",
+    summary: "만들 장비를 고르면 제작 트리를 보여 주고, 만들기를 실행합니다.",
+    source: "src/Assets/00_Scripts/Crafting/Workbench/CraftingWorkbenchUI.cs",
+    classes: ["CraftSearchTable", "CraftTreeBuilder", "CraftTreeRenderer", "CraftingService"],
+    intent: "화면은 고른 장비를 기억하고 각 담당에게 일을 넘깁니다. 트리를 만드는 일과 재료를 쓰는 일은 하지 않습니다.",
+    final: "트리의 재료를 누르면 그 재료의 트리로 바뀝니다. 만든 뒤에는 인벤토리와 트리를 다시 그려 남은 수량을 보여 줍니다.",
+    links: ["CraftingWorkbenchUI --> CraftSearchTable", "CraftingWorkbenchUI --> CraftTreeBuilder", "CraftingWorkbenchUI --> CraftTreeRenderer", "CraftingWorkbenchUI --> CraftingService"],
+    members: [
+      { sig: "+ShowTree(rootItemId)", desc: "고른 장비의 제작 트리를 만들어 그립니다." },
+      { sig: "-OnNodeClicked(clickedNode)", desc: "트리에서 누른 재료를 새 목표로 삼습니다." },
+      { sig: "+OnClick_Craft()", desc: "재료가 모이면 만들고 화면을 새로 그립니다." },
+    ],
+  }),
+  CraftSearchTable: cls({
+    title: "CraftSearchTable",
+    summary: "레시피가 있는 아이템을 모두 늘어놓고, 누른 것을 제작 목표로 알립니다.",
+    source: "src/Assets/00_Scripts/Crafting/Workbench/CraftSearchTable.cs",
+    classes: ["CraftingWorkbenchUI", "CraftRecipeDatabase"],
+    intent: "목록은 레시피에서 만들어, 레시피를 더하면 목록에도 나타나게 했습니다.",
+    links: ["CraftingWorkbenchUI --> CraftSearchTable", "CraftSearchTable --> CraftRecipeDatabase"],
+    members: [
+      { sig: "+Initialize(onItemSelected, recipeDatabase)", desc: "레시피 목록과, 아이템을 골랐을 때 알릴 곳을 받습니다." },
+      { sig: "+Refresh()", desc: "레시피마다 아이템 칸을 다시 만듭니다." },
+    ],
+  }),
+  CraftRecipeDatabase: cls({
+    title: "CraftRecipeDatabase",
+    summary: "레시피를 모아 두고, 만들 아이템으로 필요한 재료를 찾아 줍니다.",
+    source: "src/Assets/00_Scripts/Crafting/Recipes/CraftRecipeDatabase.cs",
+    classes: ["CraftRecipe", "CraftTreeBuilder", "CraftSearchTable"],
+    intent: "제작 트리와 아이템 목록이 같은 레시피를 읽게 했습니다.",
+    links: ["CraftRecipeDatabase o-- CraftRecipe", "CraftTreeBuilder --> CraftRecipeDatabase"],
+    members: [
+      { sig: "+TryGetRecipeByResultItemId(itemId, recipe) bool", desc: "그 아이템을 만드는 레시피가 있으면 찾아 줍니다. 없으면 가장 아래 재료입니다." },
+      { sig: "+GetAllRecipes()", desc: "등록한 레시피를 모두 줍니다." },
+    ],
+  }),
+  CraftRecipe: cls({
+    title: "CraftRecipe",
+    summary: "재료 두 가지와, 그것으로 만드는 아이템을 적은 레시피입니다.",
+    source: "src/Assets/00_Scripts/Crafting/Recipes/CraftRecipe.cs",
+    classes: ["CraftRecipeDatabase"],
+    intent: "재료를 두 가지로 정해, 어떤 장비든 같은 모양의 트리로 펼쳐집니다.",
+    links: ["CraftRecipeDatabase o-- CraftRecipe"],
+    members: [
+      { sig: "+int ResultItemId", desc: "만들어지는 아이템입니다." },
+      { sig: "+int ResultAmount", desc: "한 번 만들 때 나오는 수량입니다." },
+      { sig: "+CraftIngredient IngredientA", desc: "첫째 재료와 수량입니다." },
+      { sig: "+CraftIngredient IngredientB", desc: "둘째 재료와 수량입니다." },
     ],
   }),
 });
@@ -1078,11 +1195,12 @@ const codeOwnerTag = {
 
 const treeGroups = [
   { title: "전체 구조", ids: ["overview"] },
-  { title: "파트 1 · 탐험 · 지역 활성화", ids: ["zone-culling", "PlayerRegionTracker", "ZoneController", "ActiveRegionSelector", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "Zone"] },
+  { title: "파트 1 · 탐험 · 지역 활성화", ids: ["zone-culling", "PlayerRegionTracker", "ZoneController", "ActiveRegionSelector", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "Zone", "MonsterSpawner", "ItemContainerSpawner"] },
   { title: "파트 1 · 탐험 · 금지구역과 탈출", ids: ["zone-state-api", "RegionRestrictions", "ZoneState", "InGameSceneController"] },
-  { title: "파트 2 · 파밍·보관 · 이동 규칙", ids: ["item-container-transaction", "UIItemMoveManager", "QuickMoveDestinationPolicy", "EquipmentSlotRule", "EquipmentStatApplier", "LootAutoPickup", "IItemContainer", "InventoryContainerAdapter", "StorageContainerAdapter", "TargetInventoryContainerAdapter", "EquipmentAdapter", "Storage", "StorageSlot"] },
+  { title: "파트 2 · 파밍·보관 · 이동 규칙", ids: ["item-container-transaction", "UIItemMoveManager", "QuickMoveDestinationPolicy", "EquipmentSlotRule", "EquipmentStatApplier", "IItemContainer", "InventoryContainerAdapter", "StorageContainerAdapter", "TargetInventoryContainerAdapter", "EquipmentAdapter", "Storage", "StorageSlot"] },
+  { title: "파트 2 · 파밍·보관 · 상자 내용물", ids: ["LootContainer", "LootRuntime", "LootTableSO", "LootAutoPickup"] },
   { title: "파트 2 · 파밍·보관 · 저장", ids: ["storage-persistence", "LobbySceneController", "StorageData", "StorageRepository", "StorageItem", "DBLoader", "GameRepositories"] },
-  { title: "파트 3 · 제작", ids: ["recursive-crafting-tree", "CraftTreeBuilder", "CraftTreeNode", "CraftTreeLayout", "CraftTreeRenderer", "CraftingService", "CraftingStorageAdapter"] },
+  { title: "파트 3 · 제작", ids: ["recursive-crafting-tree", "CraftingWorkbenchUI", "CraftSearchTable", "CraftRecipeDatabase", "CraftRecipe", "CraftTreeBuilder", "CraftTreeNode", "CraftTreeLayout", "CraftTreeRenderer", "CraftingService", "CraftingStorageAdapter"] },
   { title: "그 밖의 코드 · 씬·UI 기반", ids: ["scene-ui-lifecycle", "SceneController", "GameSceneManager", "SceneEnterContext", "NewUIManager", "UIPanel", "UIPanelButton"] },
 ];
 
@@ -1297,7 +1415,7 @@ function setAppView(view, options = {}) {
   // 전체 코드는 항상 전체 구조에서 시작한다. 지도에서 특정 코드로 갈 때만 resetNode:false.
   if (view === "code" && options.resetNode !== false) {
     navStack.length = 0;
-    selectNode("overview", { pushHistory: false, preserveScroll: false, preserveCase: true });
+    selectNode("overview", { pushHistory: false, preserveScroll: false, preserveCase: true, updateHash: false });
   }
   if (options.updateHash !== false) writeHash({ cases: homeHash(), stage: stageHash() }[view] || `#${view}`);
   resetScroll();
@@ -1332,10 +1450,20 @@ function renderAppendixBar() {
   const stage = lastPlace && lastPlace.kind === "stage" ? planStage(lastPlace.id) : null;
   const story = lastPlace && lastPlace.kind === "case" ? getCase(lastPlace.id) : null;
   const label = stage ? stageLabel(stage) : story ? casePartLabel(story) : "기획 지도";
+  const parts = planPlacesOf(currentNodeId);
   els.appendixBar.innerHTML = `
     <div class="appendix-where"><span>부록</span><strong>전체 코드</strong></div>
-    <button type="button" class="appendix-back">← ${escapeHtml(label)}</button>`;
-  els.appendixBar.querySelector("button").addEventListener("click", () => {
+    <button type="button" class="appendix-back">← ${escapeHtml(label)}</button>
+    ${parts.length ? `<div class="appendix-plan"><span>이 코드가 맡은 기획</span>${parts.map(({ stage: at, part }) => `<button type="button" class="map-chip is-${part.owner}" data-place="${at ? `${at.id}/${part.id}` : ""}">${escapeHtml(at ? `${stageLabel(at)} › ${part.title}` : `모든 단계의 기반 › ${part.title}`)}</button>`).join("")}</div>` : ""}`;
+  els.appendixBar.querySelectorAll("[data-place]").forEach((button) => button.addEventListener("click", () => {
+    if (button.dataset.place) openStage(...button.dataset.place.split("/"));
+    else {
+      planState.showBase = true;
+      setAppView("cases");
+      document.getElementById("plan-base").scrollIntoView();
+    }
+  }));
+  els.appendixBar.querySelector(".appendix-back").addEventListener("click", () => {
     if (stage) openStage(stage.id, planState.part);
     else if (story) selectCase(story.id);
     else setAppView("cases");
@@ -1457,7 +1585,6 @@ async function selectNode(id, options = {}) {
       updateAppNavigation("code");
       renderAppendixBar();
       renderTree();
-      writeHash("#code");
     }
   }
   const scrollState = captureScrollState();
@@ -1465,6 +1592,15 @@ async function selectNode(id, options = {}) {
   if (shouldPushHistory) navStack.push(currentNodeId);
   currentNodeId = id;
   updateBackButton();
+  if (currentView === "code") {
+    const group = treeGroups.find((item) => item.ids.includes(id));
+    if (group && !expandedTreeGroups.has(group.title)) {
+      expandedTreeGroups.add(group.title);
+      renderTree();
+    }
+    renderAppendixBar();
+    if (options.updateHash !== false) writeHash(id === "overview" ? "#code" : `#code=${id}`);
+  }
   document.querySelectorAll(".tree-item[data-id]").forEach((item) => item.classList.toggle("active", item.dataset.id === id));
   els.title.textContent = node.title;
   els.summary.textContent = codeOwnerTag[node.owner] ? `${codeOwnerTag[node.owner].summary} · ${node.summary || ""}` : node.summary || "";
@@ -1472,6 +1608,7 @@ async function selectNode(id, options = {}) {
   els.issue.textContent = node.issue || "";
   els.final.textContent = node.final || "";
   els.next.textContent = node.next || "";
+  [els.intent, els.issue, els.final, els.next].forEach((text) => { text.closest(".detail-card").hidden = !text.textContent; });
   renderScripts(node);
   renderMembers(node);
   renderEvidence(node);
@@ -1904,8 +2041,14 @@ function openInitialView() {
     return;
   }
   if (openPlanHash(hash)) return;
-  if (hash === "#code") {
-    setAppView(hash.slice(1), { updateHash: false });
+  const codeMatch = hash.match(/^#code=(.+)$/);
+  if (codeMatch && nodes[codeMatch[1]]) {
+    setAppView("code", { resetNode: false, updateHash: false });
+    selectNode(codeMatch[1], { pushHistory: false, preserveScroll: false, updateHash: false });
+    return;
+  }
+  if (hash.startsWith("#code")) {
+    setAppView("code", { updateHash: false });
     return;
   }
   planState.onlyMine = false;

@@ -106,6 +106,19 @@ flowchart TB
 | 팀원 구현 (흰 칸) | 이동, 캐릭터 스킬·기본 공격·버프, 몬스터·보스, 낮·밤·새벽, 금지구역에서 버틸 시간, 하이퍼루프(지역 이동·탈출 창 열기), 안개·지붕·미니맵, 소리·오브젝트 재사용 |
 | 팀장 | 기능마다 필요한 데이터와 완료 조건을 구현 전에 팀원과 맞췄습니다(예: 보스는 체력 구간에 따라 페이즈가 바뀌고, 금지구역에 들어가면 초읽기가 시작된다). QA 담당이 빠진 뒤에는 실제 플레이로 기능별 통과 여부를 판단하고 피드백했습니다. |
 
+### 기획 지도에서 코드로
+
+단계 이름을 누르면 그 단계의 구성과 오가는 값이, 코드 이름을 누르면 그 코드의 역할과 전문이 열립니다. 코드 화면 위쪽에서 맡은 기획 단계로 다시 돌아갈 수 있습니다.
+
+| 단계 | 직접 만든 부분 → 코드 |
+|---|---|
+| [1 탐험](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#stage=explore) | 현재 지역 → [`PlayerRegionTracker`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=PlayerRegionTracker) · 구역 켜기 → [`ZoneController`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=ZoneController) · 몬스터와 상자 배치 → [`MonsterSpawner`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=MonsterSpawner), [`ItemContainerSpawner`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=ItemContainerSpawner) |
+| [2 전투](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#stage=combat) | 흐름과 요구사항을 정리했고 구현은 팀원이 했습니다. |
+| [3 파밍](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#stage=loot) | 상자 내용물 → [`LootContainer`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=LootContainer), [`LootTableSO`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=LootTableSO) · 아이템 이동 규칙 → [`UIItemMoveManager`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=UIItemMoveManager) · 인벤토리 → [`InventoryContainerAdapter`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=InventoryContainerAdapter) · 장비창 → [`EquipmentAdapter`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=EquipmentAdapter) |
+| [4 금지구역·탈출](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#stage=escape) | 금지구역(직접 + 팀원) → [`RegionRestrictions`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=RegionRestrictions) |
+| [5 보관](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#stage=store) | 탐험의 끝 → [`InGameSceneController`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=InGameSceneController) · 저장공간 → [`Storage`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=Storage) · 창고 화면 → [`StorageContainerAdapter`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=StorageContainerAdapter) · 저장 → [`StorageRepository`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=StorageRepository) |
+| [6 제작](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#stage=craft) | 목표 고르기 → [`CraftingWorkbenchUI`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=CraftingWorkbenchUI) · 레시피 → [`CraftRecipeDatabase`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=CraftRecipeDatabase) · 제작 트리 → [`CraftTreeBuilder`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=CraftTreeBuilder) · 만들기 → [`CraftingService`](https://sj97p.github.io/EscapeFromEternalReturn-CodeMap/#code=CraftingService) |
+
 ## 맡은 파트
 
 각 파트를 어떤 재미로 기획했고, 어떻게 만들었고, 만들며 생긴 문제를 어떻게 판단해 풀었는지는 코드맵의 파트 화면에서 읽을 수 있습니다.

@@ -19,8 +19,8 @@ const planMap = {
       parts: [
         { id: "move", title: "이동", does: "클릭한 곳으로 걸어갑니다", path: "Player/Body", owner: "team", by: "팀원" },
         { id: "region", title: "현재 지역", does: "발밑의 땅으로 지금 있는 지역을 알고, 바뀔 때만 알립니다", path: "Exploration/Zones", owner: "mine", by: "직접", caseId: "zone-culling", codeNode: "PlayerRegionTracker" },
-        { id: "zone", title: "구역 켜기", does: "지금 지역과 바로 옆 지역만 깨워 둡니다", path: "Exploration/Zones", owner: "mine", by: "직접", caseId: "zone-culling", codeNode: "ZoneController" },
-        { id: "spawn", title: "몬스터와 상자 배치", does: "지역마다 정한 비율로 몬스터를 놓고, 정한 자리에 상자를 놓습니다", path: "Exploration/Spawning", owner: "mine", by: "직접", caseId: "zone-culling" },
+        { id: "zone", title: "구역 켜기", does: "지금 지역과 바로 옆 지역만 깨워 둡니다", path: "Exploration/Zones", owner: "mine", by: "직접", caseId: "zone-culling", codeNode: "ZoneController", codeNodes: ["zone-culling", "ActiveRegionSelector", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "Zone"] },
+        { id: "spawn", title: "몬스터와 상자 배치", does: "지역마다 정한 비율로 몬스터를 놓고, 정한 자리에 상자를 놓습니다", path: "Exploration/Spawning", owner: "mine", by: "직접", caseId: "zone-culling", codeNode: "MonsterSpawner" },
         { id: "sight", title: "안개·지붕", does: "주변만 보이게 하고, 건물에 들어가면 지붕을 숨깁니다", path: "Exploration/Vision", owner: "team", by: "팀원" },
         { id: "hyperloop", title: "하이퍼루프", does: "고른 지역으로 옮겨 줍니다", path: "Exploration/Hyperloop", owner: "team", by: "팀원" },
       ],
@@ -61,8 +61,8 @@ const planMap = {
       fun: "상자를 열어, 좁은 인벤토리에 무엇을 챙기고 무엇을 버릴지 고릅니다.",
       caseId: "item-container",
       parts: [
-        { id: "table", title: "상자 내용물", does: "상자에 정한 종류의 전리품 표에서 아이템과 수량을 확률로 뽑습니다", path: "Items/Loot", owner: "mine", by: "직접", caseId: "item-container" },
-        { id: "move", title: "아이템 이동 규칙", does: "칸과 창의 종류를 확인해 옮기고 합치고 맞바꿉니다", path: "Items/Containers", owner: "mine", by: "직접", caseId: "item-container", codeNode: "UIItemMoveManager" },
+        { id: "table", title: "상자 내용물", does: "상자에 정한 종류의 전리품 표에서 아이템과 수량을 확률로 뽑습니다", path: "Items/Loot", owner: "mine", by: "직접", caseId: "item-container", codeNode: "LootContainer", codeNodes: ["LootTableSO"] },
+        { id: "move", title: "아이템 이동 규칙", does: "칸과 창의 종류를 확인해 옮기고 합치고 맞바꿉니다", path: "Items/Containers", owner: "mine", by: "직접", caseId: "item-container", codeNode: "UIItemMoveManager", codeNodes: ["item-container-transaction"] },
         { id: "inventory", title: "인벤토리", does: "들고 나갈 아이템을 칸에 담습니다", path: "Items/Inventory", owner: "mine", by: "직접", caseId: "item-container", codeNode: "InventoryContainerAdapter" },
         { id: "equipment", title: "장비창", does: "부위에 맞는 장비만 끼게 합니다", path: "Items/Equipment", owner: "mine", by: "직접", caseId: "item-container", codeNode: "EquipmentAdapter" },
       ],
@@ -81,7 +81,7 @@ const planMap = {
       fun: "시간이 갈수록 금지구역이 늘어, 더 챙길지 지금 나갈지 고르게 합니다.",
       parts: [
         { id: "time", title: "낮·밤·새벽", does: "시간 단계를 넘기고 바뀐 것을 알립니다", path: "Core/WorldTime", owner: "team", by: "팀원" },
-        { id: "rule", title: "금지구역", does: "단계마다 한 곳씩 금지구역을 늘리고, 탈출할 수 있는 지역을 정합니다", path: "Exploration/Zones", owner: "both", by: "규칙은 팀원, 한 클래스로 모은 것은 직접", codeNode: "zone-state-api" },
+        { id: "rule", title: "금지구역", does: "단계마다 한 곳씩 금지구역을 늘리고, 탈출할 수 있는 지역을 정합니다", path: "Exploration/Zones", owner: "both", by: "규칙은 팀원, 한 클래스로 모은 것은 직접", codeNode: "zone-state-api", codeNodes: ["RegionRestrictions", "ZoneState"] },
         { id: "countdown", title: "버틸 시간", does: "금지구역에 머무는 동안 남은 시간을 줄입니다", path: "Exploration/Zones", owner: "team", by: "팀원" },
         { id: "map", title: "지도 표시", does: "금지구역을 붉게 칠합니다", path: "UI/Map", owner: "team", by: "팀원" },
         { id: "exit", title: "탈출", does: "탈출할 수 있는 지역의 하이퍼루프에서 나가는 창을 엽니다", path: "Exploration/Hyperloop", owner: "team", by: "팀원" },
@@ -124,9 +124,9 @@ const planMap = {
       caseId: "crafting-tree",
       media: "craftingTree",
       parts: [
-        { id: "target", title: "목표 고르기", does: "만들 장비를 찾아 고릅니다", path: "Crafting/Workbench", owner: "mine", by: "직접", caseId: "crafting-tree" },
-        { id: "recipe", title: "레시피", does: "장비마다 필요한 재료 두 가지를 압니다", path: "Crafting/Recipes", owner: "mine", by: "직접", caseId: "crafting-tree" },
-        { id: "tree", title: "제작 트리", does: "가장 아래 재료까지 펼치고 가진 수량을 붙입니다", path: "Crafting/Tree", owner: "mine", by: "직접", caseId: "crafting-tree", codeNode: "CraftTreeBuilder" },
+        { id: "target", title: "목표 고르기", does: "만들 장비를 찾아 고릅니다", path: "Crafting/Workbench", owner: "mine", by: "직접", caseId: "crafting-tree", codeNode: "CraftingWorkbenchUI" },
+        { id: "recipe", title: "레시피", does: "장비마다 필요한 재료 두 가지를 압니다", path: "Crafting/Recipes", owner: "mine", by: "직접", caseId: "crafting-tree", codeNode: "CraftRecipeDatabase" },
+        { id: "tree", title: "제작 트리", does: "가장 아래 재료까지 펼치고 가진 수량을 붙입니다", path: "Crafting/Tree", owner: "mine", by: "직접", caseId: "crafting-tree", codeNode: "CraftTreeBuilder", codeNodes: ["recursive-crafting-tree"] },
         { id: "process", title: "만들기", does: "재료를 쓰고 결과를 넣으며, 실패하면 처음으로 되돌립니다", path: "Crafting/Process", owner: "mine", by: "직접", caseId: "crafting-tree", codeNode: "CraftingService" },
       ],
       flows: [
@@ -173,6 +173,22 @@ function stageHash() {
 
 function homeHash() {
   return planState.onlyMine ? "#map=mine" : "#cases";
+}
+
+// 이 코드가 기획 지도의 어느 칸을 만드는지 찾는다. codeNode·codeNodes로 적은 칸이 먼저고, 없으면 폴더가 가장 깊게 맞는 칸이다.
+function planPlacesOf(nodeId) {
+  const places = [
+    ...planMap.stages.flatMap((stage) => stage.parts.map((part) => ({ stage, part }))),
+    ...planMap.stages.flatMap((stage) => (stage.extras || []).filter((part) => part.codeNode).map((part) => ({ stage, part }))),
+    ...planMap.base.map((part) => ({ stage: null, part })),
+  ];
+  const written = places.filter(({ part }) => part.codeNode === nodeId || (part.codeNodes || []).includes(nodeId));
+  if (written.length) return written;
+  const file = nodes[nodeId] && nodes[nodeId].code && nodes[nodeId].code[0] ? nodes[nodeId].code[0].path : "";
+  const depth = ({ part }) => Math.max(0, ...((part.path || "").match(/[A-Za-z]\w*(?:\/[\w.]+)*/g) || [])
+    .filter((folder) => file === folder || file.startsWith(`${folder}/`)).map((folder) => folder.length));
+  const deepest = Math.max(0, ...places.map(depth));
+  return deepest ? places.filter((place) => depth(place) === deepest) : [];
 }
 
 function openStage(id, partId = null, options = {}) {
@@ -373,7 +389,7 @@ async function renderStage() {
     if (!button) return;
     if (button.dataset.planCase) selectCase(button.dataset.planCase);
     else {
-      setAppView("code", { resetNode: false });
+      setAppView("code", { resetNode: false, updateHash: false });
       selectNode(button.dataset.planCode, { preserveScroll: false });
     }
   };
@@ -381,7 +397,18 @@ async function renderStage() {
   const box = root.querySelector(".stage-graph");
   try {
     const { svg } = await mermaid.render(`stage-graph-${stage.id}`, stageGraph(stage));
-    if (box.isConnected) box.innerHTML = svg;
+    if (box.isConnected) {
+      box.innerHTML = svg;
+      box.querySelectorAll("g.node").forEach((shape) => {
+        const id = (shape.id.match(/flowchart-(.+)-\d+$/) || [])[1];
+        const card = root.querySelector(`[data-part="${id}"]`);
+        if (!card) return;
+        shape.addEventListener("click", () => {
+          if (planState.part !== id) card.click();
+          card.scrollIntoView({ block: "center" });
+        });
+      });
+    }
   } catch (error) {
     box.hidden = true;
     root.querySelector(".map-chain").open = true;
