@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Escape From Eternal Return — 기획 의도에서 구현까지</title>
-  <link rel="stylesheet" href="style.css?v=20261207-results4" />
+  <link rel="stylesheet" href="style.css?v=20261223-plan1" />
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.6/dist/mermaid.min.js"></script>
 </head>
 <body>
@@ -12,33 +12,65 @@
     <div>
       <p class="eyebrow">팀장 · 전체 플레이 흐름 설계 · 탐험·파밍·보관·제작 구현</p>
       <h1>Escape From Eternal Return</h1>
-      <p class="project-context">탐험·전투·파밍 뒤 탈출해 얻은 전리품을 보관·제작해 다음 탐험을 준비하는 싱글 플레이 익스트랙션 생존 액션 RPG · <a href="https://github.com/SJ97p/EscapeFromEternalReturn-CodeMap#readme" target="_blank" rel="noreferrer">게임 소개는 README에서 보기 →</a></p>
+      <p class="project-context">위험을 감수해 들고 돌아온 전리품으로 다음 탐험을 준비하는 싱글 플레이 익스트랙션 생존 액션 RPG · <a href="https://github.com/SJ97p/EscapeFromEternalReturn-CodeMap#readme" target="_blank" rel="noreferrer">게임 소개는 README에서 보기 →</a></p>
     </div>
-    <nav class="toplinks" aria-label="CodeMap navigation and external links">
-      <button class="app-nav is-active" type="button" data-app-view="cases">내가 맡은 파트</button>
+    <nav class="toplinks" aria-label="화면 이동과 외부 링크">
+      <button class="app-nav is-active" type="button" data-app-view="cases">기획 지도</button>
       <a href="https://github.com/SJ97p/EscapeFromEternalReturn-CodeMap" target="_blank" rel="noreferrer">GitHub</a>
-      <button id="theme-toggle" type="button" title="Toggle theme">Black</button>
+      <button id="theme-toggle" type="button" title="화면 밝기 바꾸기">어둡게</button>
     </nav>
   </header>
 
   <section id="case-hub" class="case-hub" aria-labelledby="case-hub-title">
     <div class="case-hub-intro">
-      <p class="eyebrow">전체 플레이 흐름 중 내가 구현한 파트</p>
-      <h2 id="case-hub-title">게임 흐름 순서로 본 내가 맡은 파트</h2>
-      <p>지역을 옮겨 다니며 싸우고 전리품을 모아 탈출하면, 그 전리품을 보관하고 목표 장비로 만들어 다음 탐험에 나섭니다. 파트마다 이 요소를 어떻게 만들면 재밌을지 기획한 내용, 구현, 만들며 생긴 문제를 어떻게 판단해 풀었는지, 그 결과를 순서대로 읽고, 코드는 그 아래에서 확인할 수 있습니다.</p>
+      <div>
+        <p class="eyebrow">기획 지도</p>
+        <h2 id="case-hub-title">한 번의 탐험으로 본 Escape From Eternal Return</h2>
+        <p>위험을 감수해 들고 돌아온 전리품이 다음 탐험의 강함이 되는 것이 기획의 중심입니다. 탐험에 나서서 다음 탐험을 준비하기까지를 여섯 단계로 나눴습니다. 단계를 누르면 무엇으로 이루어졌고 어떤 값이 오가는지, 어떤 코드로 만들었는지 볼 수 있습니다.</p>
+      </div>
+      <div id="hub-media"></div>
     </div>
-    <div id="case-card-list" class="case-card-list"></div>
-    <div class="case-hub-links">
-      <span class="case-hub-appendix">부록</span>
-      <button type="button" class="text-link-button" data-app-view="systems">전체 시스템 지도 →</button>
-      <button type="button" class="text-link-button" data-app-view="code">전체 코드 →</button>
-    </div>
+    <div id="plan-map"></div>
+
+    <section class="hub-section" aria-labelledby="hub-parts-title">
+      <h2 id="hub-parts-title">직접 만든 세 파트</h2>
+      <p>어떤 재미를 노렸고, 어떻게 만들었고, 만들며 생긴 문제를 어떻게 판단해 풀었는지 적었습니다.</p>
+      <div id="case-card-list" class="case-card-list"></div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="hub-code-title">
+      <h2 id="hub-code-title">코드 구성</h2>
+      <p>폴더 하나가 기능 영역 하나입니다. 화면은 탐험과 아이템을 알지만 그 반대는 모르도록 한 방향으로만 참조하고, 거꾸로 알릴 일은 이벤트로 전합니다.</p>
+      <ol class="dep-row">
+        <li><strong>Scenes · UI</strong><span>씬 준비와 마무리, 화면</span></li>
+        <li><strong>Exploration</strong><span>지역·구역, 배치, 안개, 하이퍼루프</span></li>
+        <li><strong>Crafting · Items</strong><span>제작, 아이템 이동과 보관</span></li>
+        <li><strong>Monsters · Player</strong><span>몬스터·보스, 이동·스킬·능력치</span></li>
+        <li><strong>Combat · Feedback</strong><span>피해 규칙, 소리와 효과</span></li>
+        <li><strong>DataManagement · Core</strong><span>표와 저장, 씬 전환·시간·재사용</span></li>
+      </ol>
+      <table class="dep-table">
+        <thead><tr><th scope="col">거꾸로 알리는 일</th><th scope="col">방법</th></tr></thead>
+        <tbody>
+          <tr><td>체력과 능력치가 바뀜</td><td><code>Player</code>의 <code>StateEventBus</code>를 <code>UI</code>가 받습니다</td></tr>
+          <tr><td>금지구역이 늘어남</td><td><code>RegionRestrictions.OnZoneStateChanged</code>를 세계지도 화면이 받습니다</td></tr>
+          <tr><td>버틸 시간이 줄어듦</td><td><code>RestrictedZoneCountdown</code>의 이벤트를 화면이 받아 초를 표시합니다</td></tr>
+          <tr><td>몬스터가 죽음</td><td><code>MonsterController.OnDead</code>를 <code>Exploration</code>의 <code>Zone</code>이 받습니다</td></tr>
+          <tr><td>낮·밤·새벽이 바뀜</td><td><code>Core</code>의 <code>TimeManager.OnStateChanged</code>를 탐험과 몬스터가 받습니다</td></tr>
+        </tbody>
+      </table>
+      <div class="case-hub-links">
+        <button type="button" class="text-link-button" data-app-view="code">전체 코드 →</button>
+      </div>
+    </section>
   </section>
+
+  <section id="stage-view" class="stage-view" aria-label="단계" hidden></section>
 
   <main id="layout" class="layout">
     <aside class="sidebar">
       <div class="panel-head">
-        <h2>Explorer</h2>
+        <h2>탐색기</h2>
         <label class="explorer-search" for="explorer-search">
           <span class="sr-only">파트·코드 검색</span>
           <input id="explorer-search" type="search" placeholder="파트·코드 검색..." autocomplete="off" />
@@ -49,19 +81,18 @@
 
     <section class="main-panel">
       <nav id="appendix-bar" class="appendix-bar" aria-label="부록 위치" hidden></nav>
-      <section id="system-map" class="system-map" aria-label="전체 시스템 지도" hidden></section>
       <section id="case-detail" class="case-detail" hidden></section>
       <div class="panel-head graph-head">
         <div>
-          <h2 id="node-title">Overview</h2>
+          <h2 id="node-title">전체 구조</h2>
           <p id="node-summary"></p>
         </div>
         <div class="graph-tools">
-          <button id="nav-back" class="back-button" type="button" title="Go back" disabled>Back</button>
-          <div class="zoom-controls" aria-label="Graph zoom controls">
-            <button id="zoom-out" type="button" title="Zoom out">-</button>
-            <button id="zoom-reset" type="button" title="Reset zoom">100%</button>
-            <button id="zoom-in" type="button" title="Zoom in">+</button>
+          <button id="nav-back" class="back-button" type="button" title="이전 코드로" disabled>뒤로</button>
+          <div class="zoom-controls" aria-label="그림 크기 조절">
+            <button id="zoom-out" type="button" title="작게">-</button>
+            <button id="zoom-reset" type="button" title="원래 크기">100%</button>
+            <button id="zoom-in" type="button" title="크게">+</button>
           </div>
         </div>
       </div>
@@ -80,22 +111,21 @@
         </table>
       </section>
 
-
       <section id="detail-grid" class="detail-grid">
         <article class="detail-card">
-          <h3>설계 의도</h3>
+          <h3>설계 — 지키려던 규칙</h3>
           <p id="intent"></p>
         </article>
         <article class="detail-card">
-          <h3>고려한 문제와 선택</h3>
+          <h3>만들며 막힌 문제</h3>
           <p id="issue"></p>
         </article>
         <article class="detail-card">
-          <h3>최종 구조</h3>
+          <h3>구조 — 그래서 이렇게 나눴다</h3>
           <p id="final"></p>
         </article>
         <article class="detail-card">
-          <h3>남은 한계·다음 개선</h3>
+          <h3>데모에서 남은 한계</h3>
           <p id="next"></p>
         </article>
       </section>
@@ -117,27 +147,28 @@
       </section>
     </section>
 
-    <div id="code-resizer" class="code-resizer" role="separator" aria-label="Code Preview 너비 조절" aria-orientation="vertical" tabindex="0" title="드래그하여 너비 조절 · 더블 클릭하여 초기화"></div>
+    <div id="code-resizer" class="code-resizer" role="separator" aria-label="코드 보기 너비 조절" aria-orientation="vertical" tabindex="0" title="드래그하여 너비 조절 · 더블 클릭하여 초기화"></div>
 
     <aside id="code-panel" class="code-panel">
       <div class="panel-head">
         <div>
-          <h2>Code Preview</h2>
+          <h2>코드 보기</h2>
           <p id="code-path"></p>
         </div>
       </div>
       <div id="code-actions" class="code-actions"></div>
-      <pre id="code-preview" class="code-preview"><code>왼쪽 Explorer 또는 그래프 노드에서 시스템/클래스를 선택하세요.</code></pre>
+      <pre id="code-preview" class="code-preview"><code>왼쪽 탐색기 또는 그래프 노드에서 시스템/클래스를 선택하세요.</code></pre>
     </aside>
   </main>
 
   <dialog id="media-modal" class="media-modal">
-    <button id="modal-close" class="modal-close" type="button">Close</button>
+    <button id="modal-close" class="modal-close" type="button">닫기</button>
     <img id="modal-image" alt="" />
     <video id="modal-video" controls muted loop playsinline preload="none" hidden></video>
     <p id="modal-caption"></p>
   </dialog>
 
-  <script src="app.js?v=20261207-results4"></script>
+  <script src="plan-map.js?v=20261223-plan1"></script>
+  <script src="app.js?v=20261223-plan1"></script>
 </body>
 </html>

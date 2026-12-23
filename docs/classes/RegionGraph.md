@@ -1,19 +1,30 @@
-# RegionGraph
+# RegionGraphSO
 
-## Role
+어느 지역이 서로 이웃인지 적어 둔 데이터입니다.
 
-지역과 인접 지역 관계를 데이터로 표현해 Zone Culling과 지역 기반 시스템의 기준을 제공합니다.
+맵의 이웃 관계를 바꿀 때 코드를 고치지 않고 에디터에서 이 데이터만 고칩니다.
 
-## Responsibilities
+## 구조
 
-- 각 Region의 인접 지역 정보 보관
-- `ZoneController`가 현재 지역 주변 활성 범위를 계산할 수 있게 지원
-- 금지구역, 스폰, 이벤트, 난이도 변화 같은 지역 기반 시스템의 공통 데이터 축 제공
+```mermaid
+classDiagram
+    class RegionGraphSO {
+        +List~RegionNodeData~ nodes
+    }
+    RegionGraphSO *-- RegionNodeData
+    ActiveRegionSelector --> RegionGraphSO
+```
 
-## Source
+## 주요 구성
 
-- [RegionGraph.cs](../../src/Assets/00_Scripts/ZoneControllers/RegionGraph.cs)
+- `nodes`: 지역마다 하나씩 있는 이웃 목록입니다.
 
-## Related
+지역 하나는 `RegionNodeData`가 나타냅니다. 기준이 되는 지역(`region`)과 함께 켜 둘 이웃 지역들(`adjacentRegions`)을 담습니다.
 
-- [RegionGraph Zone Culling](../systems/zone-culling.md)
+## 코드
+
+- [RegionGraph.cs](../../src/Assets/00_Scripts/Exploration/Zones/RegionGraph.cs)
+
+## 관련 문서
+
+- [지역 활성화](../systems/zone-culling.md)

@@ -1,21 +1,36 @@
 # GameSceneManager
 
-## Role
+씬을 옮길 때 떠나기, 불러오기, 들어오기를 정해진 순서로 진행합니다.
 
-씬 전환과 씬 진입 컨텍스트 전달을 중앙에서 관리합니다.
+지금 씬의 마무리가 끝난 뒤 새 씬을 불러오고, 새 씬의 준비와 시작을 차례로 부릅니다. 전환 중에 들어온 요청은 받지 않습니다.
 
-## Responsibilities
+## 구조
 
-- 씬 전환 요청 처리
-- 다음 씬으로 전달할 컨텍스트 관리
-- 씬 로드 후 해당 씬 컨트롤러 라이프사이클과 연결
-- 씬 간 직접 참조를 줄이는 중간 지점 역할
+```mermaid
+classDiagram
+    class GameSceneManager {
+        +GameScene CurrentScene
+        +bool IsChangingScene
+        -SceneController currentSceneController
+        +ChangeScene(nextScene, payload)
+        -ChangeSceneRoutine(nextScene, payload) IEnumerator
+    }
+    GameSceneManager --> SceneEnterContext
+    GameSceneManager --> SceneController
+```
 
-## Source
+## 주요 구성
 
-- [GameSceneManager.cs](../../src/Assets/00_Scripts/Core/GameSceneManager.cs)
+- `CurrentScene`: 지금 있는 씬입니다.
+- `IsChangingScene`: 전환 중인지 알려 줍니다. 전환이 겹치지 않게 막는 데 씁니다.
+- `currentSceneController`: 지금 씬의 준비·시작·마무리를 맡은 컨트롤러입니다.
+- `ChangeScene`: 옮길 씬과 전달할 값을 받아 전환을 시작합니다.
+- `ChangeSceneRoutine`: 지금 씬의 마무리부터 새 씬의 시작까지 순서대로 진행합니다.
 
-## Related
+## 코드
 
-- [Scene Lifecycle & UI Registry](../systems/scene-ui-lifecycle.md)
+- [GameSceneManager.cs](../../src/Assets/00_Scripts/Core/SceneFlow/GameSceneManager.cs)
 
+## 관련 문서
+
+- [씬 전환과 화면 패널](../systems/scene-ui-lifecycle.md)

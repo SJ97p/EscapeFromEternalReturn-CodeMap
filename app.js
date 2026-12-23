@@ -44,200 +44,243 @@ function cls({ title, annotation, links = [], members = [], decision, source, ..
 
 const nodes = {
   overview: system({
-    title: "런타임 시스템 구조",
+    title: "전체 코드 구조",
     summary:
-      "씬, UI, 제작, 아이템 컨테이너, 저장/로드, 지역 최적화를 공통 규격과 데이터 흐름으로 연결한 런타임 아키텍처입니다.",
+      "탐험에서 주운 전리품이 보관과 제작을 거쳐 다음 탐험으로 이어지도록, 기능마다 폴더를 나누고 한 방향으로만 참조하게 한 구조입니다.",
     intent:
-      "개별 기능보다 기능들이 서로 안정적으로 연결되는 구조를 만드는 데 초점을 두었습니다. 씬 전환, UI 호출, 아이템 이동, 저장/로드, 지역 활성화가 각자 따로 움직이면 변경 범위가 커지기 때문에 공통 규격과 중앙 진입점을 먼저 정의했습니다.",
+      "폴더 하나가 기능 하나를 맡습니다. 위쪽 기능은 아래쪽 기능을 알지만, 아래쪽은 위쪽을 모릅니다. 아래에서 위로 알릴 일은 이벤트로 전합니다.",
     decision:
-      "기존 인벤토리와 UI 구조는 특정 패널에 강하게 맞춰져 있어 창고, 루팅창, 장비창, 제작대까지 확장하기 어려웠습니다. 그래서 SceneController, UIPanelId, IItemContainer, StorageRepository, RegionGraph/ZoneController처럼 각 시스템의 경계를 명확히 나누었습니다.",
+      "창고·상자·장비창·제작대는 모두 같은 아이템을 다룹니다. 화면끼리 직접 부르면 저장공간이 하나 늘 때마다 여러 화면을 함께 고쳐야 합니다. 그래서 아이템 이동, 저장, 지역처럼 여럿이 함께 쓰는 규칙을 한곳씩에 두었습니다.",
     final:
-      "UML에서 각 시스템 노드를 클릭하면 설계 의도와 결과 증거, 관련 클래스, 실제 GitHub 코드로 이어집니다. 코드 자체보다 구조를 먼저 이해하고 세부 구현으로 들어갈 수 있도록 구성했습니다.",
+      "Scenes와 UI가 가장 위에 있고, 그 아래로 Exploration, Crafting, Items, Monsters, Player, Combat, Feedback, DataManagement, Core가 차례로 놓입니다. 아래 그림의 칸을 누르면 직접 만든 시스템의 설명과 코드로 이어집니다.",
     next:
-      "다음 개선에서는 이동 정책의 Policy 분리, 제작 레시피 검증, Zone 이벤트 구독 구조 강화처럼 현재 구조의 확장 지점을 더 명확히 분리할 수 있습니다.",
+      "참조 방향은 폴더와 문서로 정한 약속입니다. 어긴 참조를 컴파일러가 막아 주지는 않습니다.",
     classes: [
-      "SceneController",
-      "NewUIManager",
-      "CraftTreeBuilder",
-      "IItemContainer",
-      "UIItemMoveManager",
-      "StorageRepository",
+      "InGameSceneController",
       "ZoneController",
-      "PlayerRegionTracker",
+      "RegionRestrictions",
+      "CraftTreeBuilder",
+      "CraftingService",
+      "UIItemMoveManager",
+      "Storage",
+      "StorageRepository",
+      "GameSceneManager",
+      "NewUIManager",
     ],
     evidence: [evidence.sceneLifecycle, evidence.itemContainer, evidence.zoneCpu],
     graph: `flowchart TD
-      scene["씬 생명주기"]
-      ui["UI 레지스트리"]
-      crafting["재귀 제작 트리"]
-      item["아이템 컨테이너 트랜잭션"]
-      persistence["SQLite 저장·불러오기"]
-      zone["지역 기반 Zone 컬링"]
-      zoneapi["Zone 상태 API"]
+      scene["씬 전환·화면 패널"]
+      zone["지역 활성화"]
+      restricted["금지구역·탈출할 수 있는 지역"]
+      crafting["제작 트리"]
+      item["아이템 이동 규칙"]
+      persistence["저장·불러오기"]
 
-      scene --> ui
-      ui --> crafting
-      ui --> item
-      crafting --> item
-      item --> persistence
-      zone --> zoneapi
-      zone --> item
+      scene -->|"탐험 시작"| zone
+      zone -->|"현재 지역"| restricted
+      zone -->|"구역 안의 상자"| item
+      scene -->|"제작대 열기"| crafting
+      crafting -->|"쓴 재료, 만든 장비"| item
+      item -->|"채워진 칸"| persistence
 
       click scene call selectNode("scene-ui-lifecycle")
-      click ui call selectNode("scene-ui-lifecycle")
+      click zone call selectNode("zone-culling")
+      click restricted call selectNode("zone-state-api")
       click crafting call selectNode("recursive-crafting-tree")
       click item call selectNode("item-container-transaction")
-      click persistence call selectNode("storage-persistence")
-      click zone call selectNode("zone-culling")
-      click zoneapi call selectNode("zone-state-api")`,
+      click persistence call selectNode("storage-persistence")`,
   }),
 
   "scene-ui-lifecycle": system({
-    title: "씬 생명주기·UI 레지스트리",
+    title: "씬 전환·화면 패널",
     summary:
-      "모든 씬은 SceneController 라이프사이클을 따르고, UI 패널은 UIPanelId 기반 레지스트리로 등록/조회/제어됩니다.",
+      "타이틀, 로비, 탐험을 오갈 때 늘 같은 순서로 떠나고 들어오며, 화면은 ID 하나로 열고 닫습니다.",
     intent:
-      "처음부터 각 씬이 공통 라이프사이클을 따르도록 요구사항을 정리했습니다. 씬 이동 요청을 GameSceneManager라는 싱글톤 중앙 객체에서 처리하고, SceneEnterContext로 저장 슬롯과 캐릭터 관련 데이터를 다음 씬에 전달하는 구조를 의도했습니다.",
+      "씬이 늘어도 전환 순서는 같아야 하고, 버튼은 어떤 화면을 여는지만 알면 됩니다. 씬마다 할 일은 그 씬의 컨트롤러가 맡습니다.",
     decision:
-      "기존 UI는 패널을 직접 참조하고 각 함수를 직접 호출하는 방식이었고, 인벤토리 하나에 강하게 맞춰져 있었습니다. 창고, 루팅창, 제작대처럼 새 패널이 늘어나면 호출 구조가 쉽게 흩어질 수 있어 UIPanelId 기반 Open/Close/Toggle 규격으로 통일했습니다.",
+      "인벤토리, 장비창, 창고, 상자 창처럼 화면이 많고 씬마다 있는 화면도 다릅니다. 버튼이 화면을 직접 붙잡고 있으면 화면이 하나 늘 때마다 연결할 곳도 함께 늘어납니다.",
     final:
-      "SceneController는 Exit, Initialize(context), Enter 같은 공통 흐름을 제공하고, NewUIManager는 UIPanelId로 패널을 조회해 동일한 방식으로 상태를 제어합니다. 버튼은 구체 패널을 몰라도 UIPanelId만 전달하면 됩니다.",
+      "GameSceneManager가 지금 씬의 Exit, 새 씬 불러오기, 새 씬의 Initialize와 Enter를 차례로 부릅니다. NewUIManager는 씬이 열릴 때 화면들을 찾아 UIPanelId로 등록하고, 열기·닫기·전환 요청을 해당 화면에 전합니다. 탐험 씬은 죽음을 처리하고, 로비는 들어오고 떠날 때 저장합니다.",
     next:
-      "씬별 진입 데이터 타입을 더 명확히 분리하면 SceneEnterContext의 Payload 사용을 줄이고, 컴파일 타임에 더 안전한 씬 전환 계약을 만들 수 있습니다.",
-    classes: ["SceneController", "GameSceneManager", "SceneEnterContext", "NewUIManager", "UIPanel", "UIPanelButton"],
+      "다음 씬에 값을 건네는 자리는 있지만 지금 쓰는 곳은 없습니다. 어떤 화면끼리 함께 열어도 되는지 정한 규칙은 없습니다.",
+    classes: ["SceneController", "GameSceneManager", "SceneEnterContext", "InGameSceneController", "LobbySceneController", "NewUIManager", "UIPanel", "UIPanelButton"],
     evidence: [evidence.sceneLifecycle, evidence.uiRegistry],
     graph: `flowchart TD
       request["씬 전환 요청"]
       manager["GameSceneManager"]
       context["SceneEnterContext"]
       controller["SceneController"]
-      ui["NewUIManager"]
-      panel["UIPanel / UIPanelId"]
+      ingame["InGameSceneController"]
+      lobby["LobbySceneController"]
       button["UIPanelButton"]
+      ui["NewUIManager"]
+      panel["UIPanel"]
 
-      request --> manager --> context
-      manager --> controller
-      button --> ui
-      controller --> ui --> panel
+      request --> manager
+      manager -->|"떠난 씬"| context
+      context --> controller
+      controller -->|"탐험"| ingame
+      controller -->|"로비"| lobby
+      button -->|"화면 ID"| ui
+      ui -->|"열기·닫기"| panel
 
       click manager call selectNode("GameSceneManager")
       click context call selectNode("SceneEnterContext")
       click controller call selectNode("SceneController")
+      click ingame call selectNode("InGameSceneController")
+      click lobby call selectNode("LobbySceneController")
       click ui call selectNode("NewUIManager")
       click panel call selectNode("UIPanel")
       click button call selectNode("UIPanelButton")`,
   }),
 
   "recursive-crafting-tree": system({
-    title: "재귀 제작 트리 시스템",
+    title: "제작 트리",
     summary:
-      "최상위 아이템부터 최하위 재료까지 ScriptableObject 레시피 기반 재귀 트리로 완성한 뒤 런타임 UI에 출력합니다.",
+      "만들고 싶은 장비를 고르면 가장 아래 재료까지 한 번에 펼쳐지고, 재료마다 가진 수량과 필요한 수량이 보입니다.",
     intent:
-      "최상위 아이템을 눌렀을 때 최하위 재료까지 끊기지 않고 보여주고 싶었습니다. 그래서 UI가 탐색 과정에 개입하지 않고, ScriptableObject 레시피를 따라 데이터 단에서 제작 트리를 먼저 완성한 뒤 UI는 완성된 CraftTreeNode 구조만 출력하도록 책임을 분리했습니다.",
+      "재료 관계를 끝까지 완성한 뒤에 화면을 그립니다. 재료를 찾는 일, 자리를 정하는 일, 그리는 일, 실제로 만드는 일을 서로 나눕니다.",
     decision:
-      "상위 아이템의 재료도 다시 제작 아이템일 수 있다는 요구사항 때문에 재귀 탐색이 필요했습니다. 트리를 먼저 만든 뒤 화면에 전달하는 방식을 선택해, 제작 규칙과 UI 갱신이 서로 얽히지 않도록 했습니다.",
+      "장비의 재료가 다시 만들어야 하는 아이템일 수 있어, 재료를 몇 단계까지 따라가야 할지 미리 알 수 없습니다. 찾으면서 그리면 덜 완성된 트리가 화면에 그대로 보입니다.",
     final:
-      "CraftTreeBuilder는 레시피 데이터를 탐색해 트리 축을 만들고, CraftTreeNode는 각 노드 정보를 담으며, CraftTreeRenderer는 UI 출력만 담당합니다. CraftingService는 외부 요청을 받아 제작 가능 여부와 부족 재료 계산을 제공합니다.",
+      "CraftTreeBuilder가 레시피를 따라 내려가 트리를 완성합니다. CraftTreeLayout이 재료마다 놓일 자리를 계산하고, CraftTreeRenderer가 그 자리에 그립니다. 만들기는 CraftingService가 맡습니다. 재료를 빼고 결과를 넣는 일이 하나라도 실패하면 인벤토리와 창고를 만들기 전으로 되돌립니다.",
     next:
-      "레시피는 ScriptableObject로 관리했습니다. 현재 범위에서는 순환 레시피 방지나 중복 재료 캐싱까지 구현하지 않았으며, 데이터 규모가 커진다면 순환 검증과 편집 단계 유효성 검사를 추가할 수 있습니다.",
-    classes: ["CraftTreeBuilder", "CraftTreeNode", "CraftTreeRenderer", "CraftingService", "CraftingStorageAdapter"],
+      "장비를 고를 때마다 트리와 화면 칸을 새로 만듭니다. 만들기에 실패한 이유는 화면에 나오지 않습니다. 잘못 이어진 레시피를 편집 단계에서 찾아 주는 검사도 없습니다.",
+    classes: ["CraftTreeBuilder", "CraftTreeNode", "CraftTreeLayout", "CraftTreeRenderer", "CraftingService", "CraftingStorageAdapter"],
     evidence: [evidence.craftingTree],
     graph: `flowchart TD
-      db["CraftRecipeDatabase"]
+      db["레시피 목록"]
       builder["CraftTreeBuilder"]
       node["CraftTreeNode"]
-      child["하위 재료"]
+      layout["CraftTreeLayout"]
       renderer["CraftTreeRenderer"]
       service["CraftingService"]
       adapter["CraftingStorageAdapter"]
+      storage["Storage"]
 
-      db --> builder --> node --> child
-      child --> builder
-      node --> renderer
-      node --> service --> adapter
+      db -->|"재료 두 가지"| builder
+      builder -->|"완성된 트리"| node
+      node --> layout
+      layout -->|"재료마다 놓일 자리"| renderer
+      node -->|"만들 장비"| service
+      service --> adapter
+      adapter -->|"인벤토리·창고"| storage
 
       click builder call selectNode("CraftTreeBuilder")
       click node call selectNode("CraftTreeNode")
+      click layout call selectNode("CraftTreeLayout")
       click renderer call selectNode("CraftTreeRenderer")
       click service call selectNode("CraftingService")
-      click adapter call selectNode("CraftingStorageAdapter")`,
+      click adapter call selectNode("CraftingStorageAdapter")
+      click storage call selectNode("Storage")`,
   }),
 
   "item-container-transaction": system({
-    title: "아이템 컨테이너 트랜잭션",
+    title: "아이템 이동 규칙",
     summary:
-      "인벤토리, 창고, 장비창, 루팅창을 IItemContainer와 Adapter로 통합하고 UIItemMoveManager가 이동 트랜잭션을 처리합니다.",
+      "상자, 인벤토리, 창고, 장비창 어디에서 어디로 옮기든 같은 규칙으로 확인하고, 도중에 실패하면 원래 칸으로 되돌립니다.",
     intent:
-      "기존에 따로 만들어진 인벤토리·장비창·루팅창에 창고를 붙이려 하자 수정 범위가 너무 넓어졌습니다. 서로 다른 저장소라도 아이템을 보관하고 슬롯을 갱신한다는 공통점은 같다고 판단했습니다.",
+      "칸을 읽고 쓰는 방법은 IItemContainer 하나로 맞췄습니다. 창 종류에 따라 달라지는 합치기와 교환 조건은 UIItemMoveManager가 봅니다. 어디로 보낼지, 어느 칸에 낄 수 있는지는 각각 한 클래스가 정합니다.",
     decision:
-      "각 컨테이너는 크기와 규칙이 달랐습니다. 장비창은 장비 타입 검증이 필요했고, 창고와 루팅창은 이동 우선순위가 달랐습니다. 그래서 IItemContainer로 CRUD와 Refresh 규격을 정의하고, 각 UI는 Adapter로 자신의 규칙을 공통 인터페이스에 맞추도록 했습니다.",
+      "창마다 크기와 조건이 다릅니다. 장비창은 부위가 맞는 장비 한 개만 받고, 클릭한 아이템이 갈 곳은 지금 열린 창에 따라 달라집니다. 이 조건이 창마다 흩어지면 옮기는 도중 아이템이 늘거나 사라지기 쉽습니다.",
     final:
-      "UIItemMoveManager는 클릭 이동, 드래그 앤 드랍, 스택 병합, 스왑, 자동 루팅, 장비 장착 검증을 중앙에서 처리합니다. 이동은 Try 계열 검증을 거쳐 Commit되며, 완료 후 각 컨테이너 UI가 Refresh됩니다.",
+      "UIItemMoveManager가 IItemContainer를 통해 두 칸을 확인하고 옮기기·합치기·맞바꾸기를 합니다. 클릭했을 때의 목적지는 QuickMoveDestinationPolicy가, 장비 부위는 EquipmentSlotRule이 정합니다. 장비를 끼고 벗을 때의 능력치는 EquipmentStatApplier가 반영합니다. 상자를 열면 LootAutoPickup이 같은 규칙으로 한 칸씩 인벤토리에 옮깁니다. 씬이 바뀌어 창이 사라지면 그 창의 저장공간도 등록에서 빠져, 없는 곳으로 옮겨지지 않습니다.",
     next:
-      "현재 이동 정책과 우선순위가 UIItemMoveManager에 집중되어 있습니다. 다음 개선에서는 이동 정책을 별도 Policy 객체로 분리하고, Undo 또는 명시적인 rollback 구조를 도입해 새 컨테이너 추가 비용을 줄일 수 있습니다.",
+      "클릭으로 옮길 때는 장비창을 빼면 빈칸만 찾습니다. 같은 아이템이 덜 찬 칸이 있어도 먼저 합치지 않습니다. 옮기기 전후의 전체 수량을 자동으로 비교하는 검사는 없습니다.",
     classes: [
+      "UIItemMoveManager",
+      "QuickMoveDestinationPolicy",
+      "EquipmentSlotRule",
+      "EquipmentStatApplier",
+      "LootAutoPickup",
       "IItemContainer",
       "InventoryContainerAdapter",
       "StorageContainerAdapter",
       "TargetInventoryContainerAdapter",
       "EquipmentAdapter",
-      "UIItemMoveManager",
       "Storage",
       "StorageSlot",
     ],
     evidence: [evidence.itemContainer],
     graph: `flowchart TD
-      ui["드래그·클릭"]
+      input["클릭·드래그"]
+      pickup["LootAutoPickup"]
+      move["UIItemMoveManager"]
+      policy["QuickMoveDestinationPolicy"]
+      rule["EquipmentSlotRule"]
       iface["IItemContainer"]
       inv["InventoryContainerAdapter"]
       storageAdapter["StorageContainerAdapter"]
       loot["TargetInventoryContainerAdapter"]
       equip["EquipmentAdapter"]
-      move["UIItemMoveManager"]
-      validate["검증·병합·교체"]
-      commit["변경 적용·화면 갱신"]
+      stat["EquipmentStatApplier"]
+      storage["Storage"]
 
-      inv --> iface
-      storageAdapter --> iface
-      loot --> iface
-      equip --> iface
-      ui --> move --> iface --> validate --> commit
+      input --> move
+      pickup --> move
+      move -->|"어디로 보낼까"| policy
+      move -->|"낄 수 있을까"| rule
+      move -->|"칸 확인·기록"| iface
+      iface --> inv
+      iface --> storageAdapter
+      iface --> loot
+      iface --> equip
+      equip -->|"끼고 벗은 장비"| stat
+      inv --> storage
+      storageAdapter --> storage
+      loot --> storage
+      equip --> storage
 
+      click pickup call selectNode("LootAutoPickup")
+      click move call selectNode("UIItemMoveManager")
+      click policy call selectNode("QuickMoveDestinationPolicy")
+      click rule call selectNode("EquipmentSlotRule")
       click iface call selectNode("IItemContainer")
       click inv call selectNode("InventoryContainerAdapter")
       click storageAdapter call selectNode("StorageContainerAdapter")
       click loot call selectNode("TargetInventoryContainerAdapter")
       click equip call selectNode("EquipmentAdapter")
-      click move call selectNode("UIItemMoveManager")`,
+      click stat call selectNode("EquipmentStatApplier")
+      click storage call selectNode("Storage")`,
   }),
 
   "storage-persistence": system({
-    title: "SQLite 저장·불러오기 시스템",
+    title: "저장·불러오기",
     summary:
-      "런타임 Storage 데이터를 저장 시점에 StorageData로 변환하고 SQLite Repository를 통해 세이브 슬롯별로 저장/로드합니다.",
+      "살아서 가져온 전리품을 정리한 자리 그대로 저장하고, 게임을 다시 켜면 같은 칸으로 되살립니다.",
     intent:
-      "제작 레시피는 ScriptableObject로 관리하고, 플레이어의 인벤토리·창고·장비 상태만 SQLite 세이브로 저장했습니다. 런타임 Storage와 저장용 StorageData를 분리해 세이브 슬롯 단위로 복원하고자 했습니다.",
+      "게임 중에는 다루기 쉬운 칸 배열을 쓰고, 저장할 때만 표의 행으로 바꿉니다. 레시피처럼 바뀌지 않는 데이터와 플레이어가 가진 아이템은 따로 둡니다.",
     decision:
-      "빈 슬롯은 저장하지 않고, 아이템이 존재하는 슬롯의 storageType, saveId, itemId, quantity, x, y를 저장했습니다. DB 접근은 StorageRepository로 모으고, DBLoader는 연결이 끊겼을 때 복구할 수 있는 연결 지점을 담당하도록 했습니다.",
+      "칸 배열은 화면과 이동에 편하지만, 저장 파일에는 어느 저장 슬롯의 어느 공간에 무엇이 몇 개, 어느 자리에 있는지가 필요합니다. 두 모양을 하나로 묶으면 화면을 고칠 때 저장 형식까지 흔들립니다.",
     final:
-      "Storage는 런타임 슬롯 모델을 유지하고, 저장 시점에 StorageData DTO로 변환합니다. 저장/로드 이후에는 전체 Storage UI를 Refresh해 화면과 데이터 상태를 다시 맞춥니다.",
+      "로비에 들어올 때와 떠날 때 저장합니다. 탐험에서 죽으면 그 순간 InGameSceneController가 인벤토리와 장비를 비우고 바로 저장합니다. Storage가 채워진 칸만 StorageData로 내보내고, StorageRepository가 SQLite에 넣습니다. 불러올 때는 저장 슬롯 번호로 찾아 인벤토리·창고·장비창에 나눠 채웁니다.",
     next:
-      "현재 저장 구조는 슬롯 좌표와 UI 구조에 어느 정도 의존합니다. 이후에는 저장 정책과 UI 표시 정책을 더 분리하고, 슬롯 크기 변경이나 컨테이너 추가에도 더 유연한 구조로 개선할 수 있습니다.",
-    classes: ["Storage", "StorageSlot", "StorageData", "StorageRepository", "StorageItem", "DBLoader", "GameRepositories"],
+      "저장 데이터는 슬롯 번호로 나뉘지만 게임은 0번 슬롯만 불러옵니다. 저장은 기존 행을 지운 뒤 다시 넣는 방식이고 둘을 하나로 묶지 않아, 그 사이에 게임이 꺼지면 저장이 비거나 일부만 남을 수 있습니다. 칸 수를 줄이면 범위를 벗어난 자리의 아이템은 불러오지 않습니다.",
+    classes: ["InGameSceneController", "LobbySceneController", "Storage", "StorageSlot", "StorageData", "StorageRepository", "StorageItem", "DBLoader", "GameRepositories"],
     evidence: [evidence.itemContainer],
     graph: `flowchart TD
-      runtime["런타임 저장 슬롯"]
-      export["ExportToStorageData"]
+      ingame["InGameSceneController"]
+      lobby["LobbySceneController"]
+      manager["저장공간 관리 (NewStorageManager)"]
+      runtime["Storage"]
       dto["StorageData"]
+      save["저장 관리 (SaveManager)"]
       repo["StorageRepository"]
-      row["StorageItem SQLite 행"]
+      row["StorageItem"]
       db["DBLoader"]
-      save["저장 슬롯"]
 
-      runtime --> export --> dto --> repo --> row
-      db --> repo
+      ingame -->|"죽으면 비우기"| manager
+      ingame -->|"죽는 순간 저장"| save
+      lobby -->|"들어오고 떠날 때 저장"| save
+      manager --> runtime
+      runtime -->|"채워진 칸만"| dto
+      dto --> save
       save --> repo
+      repo -->|"표의 한 행"| row
+      repo -->|"연결 요청"| db
 
+      click ingame call selectNode("InGameSceneController")
+      click lobby call selectNode("LobbySceneController")
       click runtime call selectNode("Storage")
       click dto call selectNode("StorageData")
       click repo call selectNode("StorageRepository")
@@ -246,566 +289,764 @@ const nodes = {
   }),
 
   "zone-culling": system({
-    title: "지역 그래프 기반 런타임 활성화",
+    title: "지역 활성화",
     summary:
-      "PlayerRegionTracker가 감지한 현재 Region과 RegionGraph의 인접 Region만 SetActive로 유지해, 전 지역을 계속 활성 상태로 두지 않도록 관리합니다.",
+      "플레이어가 있는 지역과 바로 옆 지역만 깨워 두어, 넓은 맵을 끊김 없이 돌아다니게 합니다.",
     intent:
-      "맵과 오브젝트 수가 많고 몬스터와 상자 스폰도 존재했기 때문에, 플레이어가 보지 않는 지역까지 항상 활성화하는 구조는 피하고자 했습니다. 광활한 맵을 탐색하는 느낌은 유지하면서 메모리와 Update 비용을 줄이는 것이 목표였습니다.",
+      "화면에 그리지 않는 것에 그치지 않고, 먼 지역의 오브젝트 묶음을 통째로 끕니다. 어느 지역이 이웃인지는 코드가 아니라 데이터로 둡니다.",
     decision:
-      "이 시스템은 렌더링 컬링이 아니라 지역 GameObject의 런타임 활성 상태를 관리합니다. RegionGraph를 ScriptableObject 기반 데이터로 두고, PlayerRegionTracker가 플레이어 하단의 바닥 Collider에서 현재 Region을 얻으면 ZoneController가 현재 지역과 인접 지역에만 SetActive를 적용합니다.",
+      "맵이 넓고 몬스터와 상자도 많아, 모든 지역을 켜 두면 보이지 않는 곳의 Update까지 계속 돌아갑니다. 켤 지역을 정하는 일과 실제로 켜고 끄는 일이 한곳에 섞이면, 켜는 범위를 바꿀 때 나머지 코드까지 건드리게 됩니다.",
     final:
-      "activeRegions는 HashSet으로 관리해 중복을 제거하고 포함 여부 검사를 빠르게 처리합니다. 에디터에서 같은 장면을 비교했을 때 Update CPU 값은 약 4.75ms에서 2.75ms로 감소했습니다. 이는 이 장면에서 구조 변경 전후를 비교한 결과입니다.",
+      "PlayerRegionTracker가 발밑의 땅으로 현재 지역을 알아내고 바뀔 때만 알립니다. ActiveRegionSelector가 켜 둘 지역을 정하면, ZoneController가 이전과 달라진 Zone만 켜고 끕니다. Zone은 처음 켜질 때 자기 안의 표시점에 몬스터와 상자를 놓습니다. 같은 게임 씬에서 Update CPU는 모든 Zone을 켠 상태의 약 4.75ms에서 약 2.75ms로 줄었습니다.",
     next:
-      "Zone 비활성화 자체는 문제없이 동작했지만, 이후에는 Zone 활성/비활성 이벤트를 두고 몬스터와 상자가 이를 구독하는 방식으로 바꾸면 결합도를 더 낮출 수 있습니다.",
-    classes: ["PlayerRegionTracker", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "ZoneController", "Zone", "ZoneState"],
+      "이웃 지역은 사람이 RegionGraphSO에 직접 적습니다. 빠뜨린 연결을 찾아 주는 검사는 없습니다.",
+    classes: ["PlayerRegionTracker", "ZoneController", "ActiveRegionSelector", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "Zone"],
     evidence: [evidence.zoneCulling, evidence.zoneCpu],
     graph: `flowchart TD
       tracker["PlayerRegionTracker"]
-      current["현재 지역"]
-      regionGraphNode["RegionGraphSO"]
-      adjacent["인접 지역"]
       controller["ZoneController"]
-      active["활성 Zone 집합"]
-      inactive["비활성 Zone"]
+      selector["ActiveRegionSelector"]
+      regionGraphNode["RegionGraphSO"]
+      next["켜 둘 지역"]
+      on["새로 켜는 Zone"]
+      off["끄는 Zone"]
+      spawn["몬스터·상자 배치"]
 
-      tracker --> current --> controller
-      regionGraphNode --> adjacent --> controller
-      controller --> active
-      controller --> inactive
+      tracker -->|"바뀐 지역"| controller
+      controller -->|"현재 지역"| selector
+      regionGraphNode -->|"이웃 지역"| selector
+      selector --> next
+      next -->|"새로 들어온 지역"| on
+      next -->|"빠진 지역"| off
+      on -->|"처음 켜질 때"| spawn
 
       click tracker call selectNode("PlayerRegionTracker")
-      click regionGraphNode call selectNode("RegionGraph")
       click controller call selectNode("ZoneController")
-      click active call selectNode("Zone")`,
+      click selector call selectNode("ActiveRegionSelector")
+      click regionGraphNode call selectNode("RegionGraph")
+      click on call selectNode("Zone")
+      click off call selectNode("Zone")`,
   }),
 
   "zone-state-api": system({
-    title: "Zone 상태 관리 API",
+    title: "금지구역·탈출할 수 있는 지역",
+    owner: "both",
     summary:
-      "금지구역, 이동, 이벤트 같은 지역 기반 기능이 Zone 내부 구현을 몰라도 상태 API로 연결될 수 있도록 경계를 마련했습니다.",
+      "시간이 지날수록 머물 수 없는 지역이 늘어, 더 챙길지 지금 나갈지 고르게 합니다. 어느 지역이 금지구역이고 어디서 탈출할 수 있는지는 RegionRestrictions 한 곳이 답합니다.",
     intent:
-      "금지구역, 하이퍼루프, 몬스터 스폰, 이벤트 같은 팀원 기능이 지역 구조 위에 붙을 수 있도록 ZoneController와 RegionGraph를 공통 기반으로 제공했습니다.",
+      "금지구역과 탈출할 수 있는 지역의 목록은 RegionRestrictions 하나만 가집니다. 버틸 시간, 지역 음성, 하이퍼루프는 필요할 때마다 묻고, 지도는 바뀌었다는 알림을 받아 색을 바꿉니다.",
     decision:
-      "현재 코드맵 스냅샷 기준으로 OnZoneStateChanged를 외부 클래스가 직접 구독한 코드는 확인되지 않습니다. 따라서 실제 구독 사례로 단정하기보다, SetZoneState, SetZonesState, OnZoneStateChanged를 통해 구독 가능한 확장 지점을 제공한 것으로 표현하는 것이 정확합니다.",
+      "금지구역 하나에 남은 시간, 소리, 지도, 탈출이 모두 걸려 있습니다. 기능마다 목록을 따로 가지면 지도에는 붉은데 시간은 줄지 않는 식으로 서로 어긋날 수 있습니다.",
     final:
-      "외부 기능은 Zone 내부 GameObject 구조를 직접 몰라도 ZoneController API를 통해 지역 상태를 변경하거나 상태 변경 이벤트에 연결될 수 있습니다.",
+      "탐험 씬이 열리면 InGameSceneController가 RegionRestrictions를 만들고, 떠날 때 거둡니다. 만들 때 탈출할 수 있는 지역 다섯 곳을 무작위로 뽑습니다. 낮·밤·새벽이 바뀔 때마다 금지구역을 한 곳씩 늘리고 OnZoneStateChanged로 지도에 알립니다. 버틸 시간과 지역 음성은 금지구역인지 묻고, 하이퍼루프는 탈출할 수 있는지 묻습니다. 연구소는 두 목록에서 모두 빠집니다.",
     next:
-      "다음 개선에서는 RestrictedZone, Hyperloop, Event 시스템이 ZoneState 이벤트를 명시적으로 구독하는 예제를 남겨 협업 API의 사용 방식을 더 분명히 만들 수 있습니다.",
-    classes: ["ZoneController", "Zone", "ZoneState", "RegionGraph", "PlayerRegionTracker"],
-    evidence: [evidence.zoneCulling],
-    graph: `flowchart LR
-      external["외부 지역 기능"]
-      api["ZoneController API"]
-      state["ZoneState"]
-      zone["Zone"]
-      event["OnZoneStateChanged"]
+      "곧 금지될 지역을 미리 알리는 경고 상태는 이름과 지도 색만 있고, 실제로 알리는 코드는 없습니다. 탈출할 수 있는 지역도 금지구역으로 뽑힐 수 있습니다.",
+    classes: ["RegionRestrictions", "ZoneState", "InGameSceneController", "PlayerRegionTracker"],
+    evidence: [],
+    graph: `flowchart TD
+      time["낮·밤·새벽 (TimeManager)"]
+      scene["InGameSceneController"]
+      rules["RegionRestrictions"]
+      countdown["버틸 시간"]
+      voice["지역 음성"]
+      hyperloop["하이퍼루프"]
+      map["지도 표시"]
 
-      external --> api --> state --> zone
-      api --> event
+      time -->|"단계가 바뀜"| rules
+      scene -->|"만들고 거둠"| rules
+      rules -->|"금지구역인지 답함"| countdown
+      rules -->|"금지구역인지 답함"| voice
+      rules -->|"탈출할 수 있는지 답함"| hyperloop
+      rules -->|"늘어난 금지구역을 알림"| map
 
-      click api call selectNode("ZoneController")
-      click state call selectNode("ZoneState")
-      click zone call selectNode("Zone")`,
+      click scene call selectNode("InGameSceneController")
+      click rules call selectNode("RegionRestrictions")`,
   }),
 };
 
 Object.assign(nodes, {
   SceneController: cls({
     title: "SceneController",
-    summary: "모든 씬 컨트롤러가 따르는 공통 라이프사이클 기반 추상 클래스입니다.",
-    source: "src/Assets/00_Scripts/Core/SceneController.cs",
-    classes: ["GameSceneManager", "SceneEnterContext"],
+    summary: "모든 씬이 같은 순서로 준비하고, 들어오고, 떠나게 하는 공통 바탕입니다.",
+    source: "src/Assets/00_Scripts/Core/SceneFlow/SceneController.cs",
+    classes: ["GameSceneManager", "SceneEnterContext", "InGameSceneController", "LobbySceneController"],
     annotation: "abstract",
-    intent: "GameSceneManager가 초기화에 필요한 진입 정보를 전달하고, 각 씬은 공통 진입·종료 시점에 자체 작업을 실행합니다.",
-    links: ["SceneController --> SceneEnterContext"],
+    intent: "씬마다 할 일은 다르지만 부르는 순서는 같습니다. 씬은 필요한 시점의 함수만 채우면 됩니다.",
+    links: ["SceneController --> SceneEnterContext", "SceneController <|-- InGameSceneController", "SceneController <|-- LobbySceneController"],
     members: [
-      { sig: "+GameScene SceneType", desc: "컨트롤러가 담당하는 씬 종류를 제공합니다." },
-      { sig: "+BGMType BGM", desc: "씬의 배경음악 종류를 제공하며 기본값은 타이틀 음악입니다." },
-      { sig: "+Initialize(context)", desc: "이전 씬과 함께 전달된 진입 데이터로 씬을 초기화할 수 있게 합니다." },
-      { sig: "+Enter()", desc: "씬 초기화가 끝난 뒤 진입 처리를 실행하는 지점입니다." },
-      { sig: "+Exit()", desc: "다음 씬을 불러오기 전 현재 씬의 종료 처리를 실행하는 지점입니다." },
+      { sig: "+GameScene SceneType", desc: "이 컨트롤러가 맡은 씬이 무엇인지 알려 줍니다." },
+      { sig: "+BGMType BGM", desc: "씬의 배경음악 종류입니다. 따로 정하지 않으면 타이틀 음악입니다." },
+      { sig: "+Initialize(context)", desc: "떠나온 씬의 정보를 받아 씬을 준비합니다." },
+      { sig: "+Enter()", desc: "준비가 끝난 뒤 씬을 시작합니다." },
+      { sig: "+Exit()", desc: "다음 씬을 불러오기 전에 마무리합니다." },
     ],
   }),
   GameSceneManager: cls({
     title: "GameSceneManager",
-    summary: "씬 전환과 씬 진입 컨텍스트 전달을 중앙에서 관리합니다.",
-    source: "src/Assets/00_Scripts/Core/GameSceneManager.cs",
+    summary: "씬을 옮길 때 떠나기, 불러오기, 들어오기를 정해진 순서로 진행합니다.",
+    source: "src/Assets/00_Scripts/Core/SceneFlow/GameSceneManager.cs",
     classes: ["SceneController", "SceneEnterContext"],
-    intent: "현재 씬의 종료 처리 이후 새 씬을 비동기로 불러오고, 새 컨트롤러의 초기화와 진입을 순서대로 호출합니다.",
+    intent: "지금 씬의 마무리가 끝난 뒤 새 씬을 불러오고, 새 씬의 준비와 시작을 차례로 부릅니다. 전환 중에 들어온 요청은 받지 않습니다.",
     links: ["GameSceneManager --> SceneEnterContext", "GameSceneManager --> SceneController"],
     members: [
-      { sig: "+GameScene CurrentScene", desc: "현재 실행 중인 씬 종류를 보관합니다." },
-      { sig: "+bool IsChangingScene", desc: "전환이 진행되는 동안 중복 씬 이동 요청을 막는 데 사용합니다." },
-      { sig: "-SceneController currentSceneController", desc: "현재 씬에서 초기화·진입·종료를 호출할 컨트롤러를 보관합니다." },
-      { sig: "+ChangeScene(nextScene, payload)", desc: "전환 중이 아닐 때 새 씬과 전달 데이터를 코루틴에 넘깁니다." },
-      { sig: "-ChangeSceneRoutine(nextScene, payload) IEnumerator", desc: "기존 씬 종료부터 새 씬 비동기 로드와 진입까지 처리합니다." },
+      { sig: "+GameScene CurrentScene", desc: "지금 있는 씬입니다." },
+      { sig: "+bool IsChangingScene", desc: "전환 중인지 알려 줍니다. 전환이 겹치지 않게 막는 데 씁니다." },
+      { sig: "-SceneController currentSceneController", desc: "지금 씬의 준비·시작·마무리를 맡은 컨트롤러입니다." },
+      { sig: "+ChangeScene(nextScene, payload)", desc: "옮길 씬과 전달할 값을 받아 전환을 시작합니다." },
+      { sig: "-ChangeSceneRoutine(nextScene, payload) IEnumerator", desc: "지금 씬의 마무리부터 새 씬의 시작까지 순서대로 진행합니다." },
     ],
   }),
   SceneEnterContext: cls({
     title: "SceneEnterContext",
-    summary: "씬 전환 시 다음 씬에 전달할 저장 슬롯과 진입 정보를 담는 컨텍스트 객체입니다.",
-    source: "src/Assets/00_Scripts/Core/SceneEnterContext.cs",
+    summary: "씬을 옮길 때 다음 씬에 건네는 쪽지입니다. 어디서 왔는지와 전달할 값을 담습니다.",
+    source: "src/Assets/00_Scripts/Core/SceneFlow/SceneEnterContext.cs",
     classes: ["GameSceneManager", "SceneController"],
     links: ["GameSceneManager --> SceneEnterContext"],
     members: [
-      { sig: "+GameScene PreviousScene", desc: "새 씬에 방금 떠난 씬의 종류를 전달합니다." },
-      { sig: "+object Payload", desc: "씬 전환 요청에 함께 전달된 데이터를 보관합니다." },
-      { sig: "+TryGetPayload(payload) bool", desc: "전달 데이터가 호출자가 요청한 타입과 맞을 때 꺼내 줍니다." },
+      { sig: "+GameScene PreviousScene", desc: "방금 떠난 씬입니다." },
+      { sig: "+object Payload", desc: "함께 전달할 값입니다. 지금 값을 실어 보내는 곳은 없습니다." },
+      { sig: "+TryGetPayload(payload) bool", desc: "전달된 값이 기대한 형식일 때만 꺼내 줍니다." },
+    ],
+  }),
+  InGameSceneController: cls({
+    title: "InGameSceneController",
+    summary: "탐험의 시작과 죽음을 맡습니다. 살아서 나가면 전리품이 남고, 죽으면 지닌 것이 그 자리에서 사라집니다.",
+    source: "src/Assets/00_Scripts/Scenes/Controllers/InGameSceneController.cs",
+    classes: ["SceneController", "GameSceneManager", "RegionRestrictions", "Storage", "LobbySceneController", "storage-persistence"],
+    intent: "플레이어 코드는 죽었다는 사실만 알립니다. 아이템을 비우고 저장하는 일은 탐험 씬이 합니다. 그래서 플레이어는 저장공간을 몰라도 됩니다.",
+    decision: "죽은 뒤 로비로 돌아가기까지 3초가 걸립니다. 로비에서 아이템을 비우면, 그 사이에 게임을 꺼서 잃을 아이템을 지킬 수 있습니다.",
+    final: "죽음 알림을 받는 순간 인벤토리와 장비창을 비우고 바로 저장합니다. 창고는 그대로 둡니다. 이미 탈출해 로비로 넘어가는 중이면 살아서 나간 것으로 보고 비우지 않습니다. 탐험을 시작할 때는 이번 탐험의 금지구역 상태를 만들고, 장비창과 인벤토리를 저장공간에 연결합니다.",
+    next: "탐험 중에 창을 닫으면 따로 저장하지 않아, 다시 켜면 마지막으로 저장한 상태로 돌아갑니다. 탐험 씬의 LoadLobby와 QuitGame은 지금 상태를 먼저 저장합니다.",
+    links: ["InGameSceneController --|> SceneController", "InGameSceneController --> RegionRestrictions"],
+    members: [
+      { sig: "-RegionRestrictions regions", desc: "이번 탐험의 금지구역과 탈출할 수 있는 지역입니다." },
+      { sig: "-List~Region~ excludeRegions", desc: "금지구역도, 탈출할 수 있는 지역도 되지 않을 곳입니다. 연구소가 들어 있습니다." },
+      { sig: "-int restrictedCountPerCycle", desc: "시간 단계마다 늘릴 금지구역 수입니다." },
+      { sig: "-int escapeableRegionsCount", desc: "탈출할 수 있는 지역의 수입니다." },
+      { sig: "-HandlePlayerDead()", desc: "죽는 순간 인벤토리와 장비를 비우고 저장합니다. 이미 씬을 옮기는 중이면 아무것도 하지 않습니다." },
+      { sig: "+Enter()", desc: "저장공간이 준비되기를 기다렸다가 장비창과 인벤토리를 연결합니다. 두 번 불려도 한 번만 합니다." },
+      { sig: "-InitUI()", desc: "장비창과 인벤토리 화면을 저장공간에 연결합니다." },
+      { sig: "+LoadLobby()", desc: "저장한 뒤 로비로 넘어갑니다." },
+    ],
+  }),
+  LobbySceneController: cls({
+    title: "LobbySceneController",
+    summary: "로비에 들어올 때와 떠날 때 저장해, 가져온 전리품과 정리한 상태를 남깁니다.",
+    source: "src/Assets/00_Scripts/Scenes/Controllers/LobbySceneController.cs",
+    classes: ["SceneController", "InGameSceneController", "Storage", "storage-persistence"],
+    intent: "저장하는 때를 씬의 시작과 끝에 맞춥니다. 창고를 정리하는 동안 따로 저장 버튼을 누르지 않아도 됩니다.",
+    links: ["LobbySceneController --|> SceneController"],
+    members: [
+      { sig: "+Enter()", desc: "저장공간을 기다렸다가 화면을 채우고 저장하는 일을 시작합니다. 두 번 불려도 한 번만 합니다." },
+      { sig: "-WaitAndInitUI() IEnumerator", desc: "저장공간이 준비되면 화면을 연결하고, 지금 상태를 저장합니다." },
+      { sig: "+Exit()", desc: "로비를 떠나기 전에 정리한 상태를 저장합니다." },
+      { sig: "-OnWantsToQuit() bool", desc: "로비에서 게임을 끄려 하면 잠시 멈추고, 저장한 뒤 끕니다." },
     ],
   }),
   NewUIManager: cls({
     title: "NewUIManager",
-    summary: "UIPanelId 기반으로 UI 패널을 등록하고 Open/Close/Toggle을 처리하는 레지스트리입니다.",
-    source: "src/Assets/00_Scripts/Core/NewUIManager.cs",
+    summary: "화면을 ID로 등록해 두고, 요청이 오면 열고 닫습니다.",
+    source: "src/Assets/00_Scripts/Core/Panels/NewUIManager.cs",
     classes: ["UIPanel", "UIPanelButton"],
-    intent: "씬이 로드되면 패널 ID 목록을 다시 만들고, 열린 패널 집합으로 월드 입력 차단 여부를 계산합니다.",
+    intent: "부르는 쪽은 화면의 ID만 압니다. 화면이 하나라도 열려 있는지도 알려 주어, 뒤쪽 맵이 함께 클릭되지 않게 막는 데 쓸 수 있습니다.",
     links: ["NewUIManager --> UIPanel"],
     members: [
-      { sig: "-Dictionary~UIPanelId, UIPanel~ panelMap", desc: "패널 ID로 현재 씬의 패널을 찾을 수 있게 보관합니다." },
-      { sig: "-HashSet~UIPanel~ openedPanels", desc: "열린 패널을 추적해 월드 입력 차단 여부를 계산하는 데 씁니다." },
-      { sig: "-RebuildPanelMap()", desc: "씬에 속한 패널을 찾아 패널 ID로 다시 등록합니다." },
-      { sig: "+Open(id)", desc: "등록된 ID의 패널을 엽니다." },
-      { sig: "+Close(id)", desc: "등록된 ID의 패널을 닫습니다." },
-      { sig: "+Toggle(id)", desc: "등록된 ID의 패널 열림 상태를 전환합니다." },
-      { sig: "+Get(id) T", desc: "ID에 등록된 패널을 호출자가 요청한 타입으로 조회합니다." },
-      { sig: "+bool IsWorldInputBlocked", desc: "열린 패널이 하나라도 있으면 월드 입력 차단 상태를 반환합니다." },
+      { sig: "-Dictionary~UIPanelId, UIPanel~ panelMap", desc: "ID로 찾을 수 있게 모아 둔, 지금 씬의 화면들입니다." },
+      { sig: "-HashSet~UIPanel~ openedPanels", desc: "지금 열려 있는 화면들입니다." },
+      { sig: "-RebuildPanelMap()", desc: "씬이 열릴 때 화면들을 찾아 ID로 다시 등록합니다." },
+      { sig: "+Open(id)", desc: "그 ID의 화면을 엽니다. 상자처럼 보여 줄 데이터를 함께 넘길 수도 있습니다." },
+      { sig: "+Close(id)", desc: "그 ID의 화면을 닫습니다." },
+      { sig: "+Toggle(id)", desc: "열려 있으면 닫고, 닫혀 있으면 엽니다." },
+      { sig: "+Get(id) T", desc: "그 ID의 화면을 원하는 형식으로 찾아 줍니다." },
+      { sig: "+bool IsWorldInputBlocked", desc: "열림으로 등록된 화면이 하나라도 있으면 참입니다." },
     ],
   }),
   UIPanel: cls({
     title: "UIPanel",
-    summary: "인벤토리, 장비창, 창고, 제작대 등 모든 UI 패널이 따르는 공통 패널 규격입니다.",
-    source: "src/Assets/00_Scripts/UI_Scripts/UILogic/UIPanel.cs",
+    summary: "인벤토리, 장비창, 창고, 상자 창이 함께 쓰는 화면의 바탕입니다.",
+    source: "src/Assets/00_Scripts/Core/Panels/UIPanel.cs",
     classes: ["NewUIManager", "UIPanelButton"],
-    intent: "패널마다 고유 ID를 두고 열기·닫기·전환을 공통 규격으로 제공합니다.",
+    intent: "화면마다 ID가 하나씩 있고, 열기·닫기·새로 그리기를 부르는 방법이 같습니다.",
     links: ["NewUIManager --> UIPanel"],
     members: [
-      { sig: "+UIPanelId PanelId", desc: "UI 관리자가 패널을 등록하고 찾는 데 쓰는 ID를 제공합니다." },
-      { sig: "+bool IsOpen", desc: "패널 오브젝트 자체가 활성 상태인지 반환합니다." },
-      { sig: "+Open()", desc: "패널 오브젝트를 활성화합니다." },
-      { sig: "+Close()", desc: "패널 오브젝트를 비활성화합니다." },
-      { sig: "+Toggle()", desc: "현재 활성 상태에 따라 패널을 열거나 닫습니다." },
-      { sig: "+RefreshAll()", desc: "파생 패널이 변경된 데이터를 화면에 반영할 수 있는 갱신 지점입니다." },
+      { sig: "+UIPanelId PanelId", desc: "이 화면을 찾을 때 쓰는 ID입니다." },
+      { sig: "+bool IsOpen", desc: "화면이 켜져 있는지 알려 줍니다." },
+      { sig: "+Open()", desc: "화면을 켭니다." },
+      { sig: "+Close()", desc: "화면을 끕니다." },
+      { sig: "+Toggle()", desc: "켜져 있으면 끄고, 꺼져 있으면 켭니다." },
+      { sig: "+RefreshAll()", desc: "바뀐 내용을 다시 그립니다. 그리는 방법은 화면마다 채웁니다." },
     ],
   }),
   UIPanelButton: cls({
     title: "UIPanelButton",
-    summary: "버튼 입력을 UIPanelId 기반 UI 명령으로 변환합니다.",
-    source: "src/Assets/00_Scripts/UI_Scripts/UILogic/UIPanelButton.cs",
+    summary: "버튼을 누르면 정해 둔 화면을 열거나 닫습니다.",
+    source: "src/Assets/00_Scripts/Core/Panels/UIPanelButton.cs",
     classes: ["NewUIManager", "UIPanel"],
     links: ["UIPanelButton --> NewUIManager"],
     members: [
-      { sig: "-Button button", desc: "UI 명령을 실행할 클릭 이벤트를 연결하는 버튼입니다." },
-      { sig: "-UIPanelId targetPanelId", desc: "버튼이 제어할 패널 ID를 보관합니다." },
-      { sig: "-UIActionType actionType", desc: "클릭 시 열기·닫기·전환 중 실행할 명령을 정합니다." },
-      { sig: "-OnClick()", desc: "설정된 동작과 패널 ID를 UI 관리자에게 전달합니다." },
+      { sig: "-Button button", desc: "클릭을 받을 버튼입니다." },
+      { sig: "-UIPanelId targetPanelId", desc: "열고 닫을 화면의 ID입니다." },
+      { sig: "-UIActionType actionType", desc: "눌렀을 때 열지, 닫을지, 번갈아 할지 정합니다." },
+      { sig: "-OnClick()", desc: "정해 둔 동작과 화면 ID를 NewUIManager에 전합니다." },
     ],
   }),
   CraftTreeBuilder: cls({
     title: "CraftTreeBuilder",
-    summary: "레시피 데이터를 기반으로 다단계 제작 트리를 재귀적으로 생성합니다.",
-    source: "src/Assets/00_Scripts/Craft/CraftTreeBuilder.cs",
-    classes: ["CraftTreeNode", "CraftingService", "CraftTreeRenderer"],
-    intent: "결과 아이템의 레시피를 찾아 필요한 수량을 하위 재료에 곱해 전달합니다. 같은 탐색 경로에 이미 등장한 아이템에서는 재귀를 멈춥니다.",
+    summary: "고른 장비에서 가장 아래 재료까지 따라 내려가 제작 트리를 완성합니다.",
+    source: "src/Assets/00_Scripts/Crafting/Tree/CraftTreeBuilder.cs",
+    classes: ["CraftTreeNode", "CraftTreeLayout", "CraftTreeRenderer", "CraftingService"],
+    intent: "아이템의 레시피를 찾아 재료 두 가지를 붙이고, 재료마다 같은 일을 되풀이합니다. 필요한 수량은 내려가면서 곱합니다. 지나온 길에 같은 아이템이 또 나오면 멈춰서, 레시피가 돌고 돌아도 끝납니다.",
     links: ["CraftTreeBuilder --> CraftTreeNode"],
     members: [
-      { sig: "-CraftRecipeDatabase recipeDatabase", desc: "결과 아이템 ID에 해당하는 제작 레시피를 찾는 데 사용합니다." },
-      { sig: "+CraftTreeBuilder(recipeDatabase)", desc: "재귀 탐색에 사용할 레시피 데이터베이스를 받습니다." },
-      { sig: "+BuildTree(rootItemId, needAmount) CraftTreeNode", desc: "목표 아이템과 수량으로 빈 방문 집합에서 트리 생성을 시작합니다." },
-      { sig: "-BuildNode(itemId, needAmount, visited) CraftTreeNode", desc: "현재 경로의 중복을 확인하고 레시피의 두 재료를 재귀로 펼칩니다." },
+      { sig: "-CraftRecipeDatabase recipeDatabase", desc: "아이템 ID로 레시피를 찾는 목록입니다." },
+      { sig: "+CraftTreeBuilder(recipeDatabase)", desc: "사용할 레시피 목록을 받습니다." },
+      { sig: "+BuildTree(rootItemId, needAmount) CraftTreeNode", desc: "고른 장비와 수량으로 트리를 만들어 돌려줍니다. 수량은 따로 정하지 않으면 한 개입니다." },
+      { sig: "-BuildNode(itemId, needAmount, visited) CraftTreeNode", desc: "아이템 하나에 재료 두 가지를 붙이고, 그 재료의 재료로 내려갑니다." },
     ],
   }),
   CraftTreeNode: cls({
     title: "CraftTreeNode",
-    summary: "제작 결과 또는 재료 아이템을 트리 노드로 표현합니다.",
-    source: "src/Assets/00_Scripts/Craft/CraftTreeNode.cs",
-    classes: ["CraftTreeBuilder", "CraftTreeRenderer"],
-    links: ["CraftTreeNode --> CraftTreeNode : child"],
+    summary: "제작 트리의 한 칸입니다. 어떤 아이템이 몇 개 필요한지와 그 재료 두 가지를 담습니다.",
+    source: "src/Assets/00_Scripts/Crafting/Tree/CraftTreeNode.cs",
+    classes: ["CraftTreeBuilder", "CraftTreeLayout", "CraftTreeRenderer"],
+    links: ["CraftTreeBuilder --> CraftTreeNode", "CraftTreeRenderer --> CraftTreeNode"],
     members: [
-      { sig: "+int ItemId", desc: "이 노드가 나타내는 제작 결과 또는 재료의 ID를 보관합니다." },
-      { sig: "+int NeedAmount", desc: "이 노드의 아이템이 몇 개 필요한지 보관합니다." },
-      { sig: "+CraftTreeNode Left", desc: "레시피의 첫 번째 재료 노드를 참조합니다." },
-      { sig: "+CraftTreeNode Right", desc: "레시피의 두 번째 재료 노드를 참조합니다." },
-      { sig: "+bool IsCraftable", desc: "재료 노드가 하나라도 연결되어 있는지 확인합니다." },
-      { sig: "+SetChildren(left, right)", desc: "레시피에서 확장한 두 재료 노드를 연결합니다." },
+      { sig: "+int ItemId", desc: "이 칸의 아이템 ID입니다." },
+      { sig: "+int NeedAmount", desc: "이 아이템이 몇 개 필요한지입니다." },
+      { sig: "+CraftTreeNode Left", desc: "첫 번째 재료입니다." },
+      { sig: "+CraftTreeNode Right", desc: "두 번째 재료입니다." },
+      { sig: "+bool IsCraftable", desc: "아래에 재료가 달린 제작 아이템인지 알려 줍니다. 재료를 충분히 가졌는지는 CraftingService.CanCraft가 확인합니다." },
+      { sig: "+SetChildren(left, right)", desc: "재료 두 가지를 붙입니다." },
+    ],
+  }),
+  CraftTreeLayout: cls({
+    title: "CraftTreeLayout",
+    summary: "재료가 많은 트리도 칸이 겹치지 않게, 재료마다 화면의 어디에 놓일지 계산합니다.",
+    source: "src/Assets/00_Scripts/Crafting/Tree/CraftTreeLayout.cs",
+    classes: ["CraftTreeNode", "CraftTreeRenderer"],
+    intent: "자리 계산은 화면 오브젝트를 만들지 않고 숫자만 다룹니다. 배치 규칙을 바꿔도 그리는 코드는 그대로입니다.",
+    decision: "두 재료에 폭을 똑같이 나누면, 아래 재료가 많은 쪽의 칸들이 좁은 폭에 몰려 겹칩니다.",
+    final: "가장 아래 재료의 수를 세어, 많은 쪽에 폭을 더 줍니다. 아래로 갈수록 세로 간격을 줄이되 정해 둔 값보다 좁아지지는 않습니다.",
+    next: "전체 폭이 정해져 있어, 재료가 아주 많아지면 칸이 겹칠 수 있습니다.",
+    links: ["CraftTreeRenderer --> CraftTreeLayout", "CraftTreeLayout --> CraftTreeNode"],
+    members: [
+      { sig: "+CraftTreeLayout(rootWidth, topPadding, startVerticalSpacing, verticalSpacingFalloff, minVerticalSpacing)", desc: "전체 폭과 위쪽 여백, 세로 간격 규칙을 받습니다." },
+      { sig: "+Calculate(rootNode) IReadOnlyDictionary~CraftTreeNode, Vector2~", desc: "트리 전체의 자리를 한 번에 계산해 돌려줍니다." },
+      { sig: "-Place(node, leftBound, rightBound, y, depth, positions)", desc: "주어진 폭의 가운데에 칸을 놓고, 그 폭을 두 재료에 나눠 내려갑니다." },
+      { sig: "-GetLeafCount(node) int", desc: "그 아래에 있는 가장 아래 재료의 수를 셉니다." },
+      { sig: "-GetVerticalSpacing(depth) float", desc: "깊이에 맞는 세로 간격을 정합니다." },
     ],
   }),
   CraftTreeRenderer: cls({
     title: "CraftTreeRenderer",
-    summary: "CraftTreeNode 구조를 런타임 UI 노드로 변환합니다.",
-    source: "src/Assets/00_Scripts/Craft/CraftTreeRenderer.cs",
-    classes: ["CraftTreeNode", "CraftTreeNodeView"],
-    links: ["CraftTreeRenderer --> CraftTreeNode"],
+    summary: "완성된 제작 트리를 화면에 그리고, 재료마다 가진 수량을 붙입니다.",
+    source: "src/Assets/00_Scripts/Crafting/Tree/CraftTreeRenderer.cs",
+    classes: ["CraftTreeNode", "CraftTreeLayout", "CraftingService"],
+    intent: "레시피도, 자리를 계산하는 방법도 모릅니다. 받은 트리와 자리대로 칸과 연결선만 만듭니다.",
+    links: ["CraftTreeRenderer --> CraftTreeNode", "CraftTreeRenderer --> CraftTreeLayout"],
     members: [
-      { sig: "-RectTransform rootContainer", desc: "생성된 제작 트리 노드가 들어가는 UI 영역입니다." },
-      { sig: "-RectTransform lineContainer", desc: "노드 사이의 연결선을 모아 두는 UI 영역입니다." },
-      { sig: "+Render(rootNode, craftingService, onNodeClicked)", desc: "이전 표시를 지우고 새 제작 트리와 클릭 동작을 연결합니다." },
-      { sig: "-Clear()", desc: "이전에 생성한 제작 노드와 연결선을 모두 제거합니다." },
-      { sig: "-CreateNodeRecursive(node, craftingService, depth) CraftTreeNodeView", desc: "현재 노드를 만들고 하위 재료에 표시 영역을 나눠 재귀로 배치합니다." },
-      { sig: "-CreateBranch(parent, leftChild, rightChild)", desc: "연결된 재료 노드 수에 맞춰 부모와 재료 사이에 선을 그립니다." },
+      { sig: "-RectTransform rootContainer", desc: "재료 칸이 들어가는 영역입니다." },
+      { sig: "-RectTransform lineContainer", desc: "연결선이 들어가는 영역입니다." },
+      { sig: "+Render(rootNode, craftingService, onNodeClicked)", desc: "앞서 그린 것을 지우고 새 트리를 그립니다. 칸을 눌렀을 때 할 일도 받습니다." },
+      { sig: "-Clear()", desc: "그려 둔 칸과 연결선을 모두 지웁니다." },
+      { sig: "-CreateNodeRecursive(node, craftingService, positions) CraftTreeNodeView", desc: "계산된 자리에 칸을 만들고 가진 수량과 필요한 수량을 적은 뒤, 재료로 내려갑니다." },
+      { sig: "-CreateBranch(parent, leftChild, rightChild)", desc: "장비와 재료 사이에 선을 긋습니다." },
     ],
   }),
   CraftingService: cls({
     title: "CraftingService",
-    summary: "제작 가능 여부, 부족 재료, 실제 제작 처리를 담당합니다.",
-    source: "src/Assets/00_Scripts/Craft/CraftingService.cs",
+    summary: "가진 재료로 만들 수 있는지 확인하고, 재료를 써서 장비를 만듭니다. 실패하면 재료가 그대로 남습니다.",
+    source: "src/Assets/00_Scripts/Crafting/Process/CraftingService.cs",
     classes: ["CraftTreeNode", "CraftingStorageAdapter", "Storage"],
-    intent: "선택한 노드의 직접 재료를 합산해 보유량을 확인합니다. 제작이 가능하면 해당 재료를 차감하고 결과물 추가를 요청합니다.",
-    links: ["CraftingService --> CraftingStorageAdapter"],
+    intent: "만들기는 고른 장비의 바로 아래 재료 두 가지만 씁니다. 재료를 빼는 일과 결과를 넣는 일은 한 묶음이라, 하나라도 실패하면 처음으로 돌아갑니다.",
+    links: ["CraftingService --> CraftingStorageAdapter", "CraftingService --> CraftTreeNode"],
     members: [
-      { sig: "-CraftingStorageAdapter storageAdapter", desc: "제작에 필요한 재료 조회·차감과 결과물 추가를 위임합니다." },
-      { sig: "+CanCraft(rootNode) bool", desc: "선택한 노드를 제작할 직접 재료가 충분한지 확인합니다." },
-      { sig: "+TryCraft(rootNode) bool", desc: "재료 보유량 확인 후 직접 재료를 차감하고 결과물을 추가합니다." },
-      { sig: "+GetRequiredItems(rootNode) Dictionary~int, int~", desc: "직접 재료를 아이템 ID별 필요 수량으로 합산합니다." },
-      { sig: "+GetMissingItems(rootNode) Dictionary~int, int~", desc: "각 직접 재료의 필요 수량에서 총 보유량을 빼 부족분을 집계합니다." },
-      { sig: "+GetTotalItemCount(itemId) int", desc: "인벤토리와 창고에 있는 특정 아이템의 총수량을 조회합니다." },
+      { sig: "-CraftingStorageAdapter storageAdapter", desc: "인벤토리와 창고의 재료를 함께 다루는 통로입니다." },
+      { sig: "+CanCraft(rootNode) bool", desc: "바로 아래 재료가 충분한지 확인합니다. 레시피가 없는 아이템은 만들 수 없습니다." },
+      { sig: "+TryCraft(rootNode) bool", desc: "재료를 빼고 결과를 넣습니다. 도중에 실패하면 만들기 전으로 되돌립니다." },
+      { sig: "+GetRequiredItems(rootNode) Dictionary~int, int~", desc: "필요한 재료를 아이템별로 모읍니다. 두 재료가 같으면 수량을 더합니다." },
+      { sig: "+GetMissingItems(rootNode) Dictionary~int, int~", desc: "모자란 재료와 그 수량을 알려 줍니다." },
+      { sig: "+GetTotalItemCount(itemId) int", desc: "인벤토리와 창고에 있는 수량을 더해 알려 줍니다." },
     ],
   }),
   CraftingStorageAdapter: cls({
     title: "CraftingStorageAdapter",
-    summary: "제작 서비스가 인벤토리/창고 보유량을 같은 방식으로 조회하고 차감하도록 연결합니다.",
-    source: "src/Assets/00_Scripts/Craft/CraftingStorageAdapter.cs",
+    summary: "제작할 때 인벤토리와 창고를 하나의 재료함처럼 쓰게 합니다.",
+    source: "src/Assets/00_Scripts/Crafting/Process/CraftingStorageAdapter.cs",
     classes: ["CraftingService", "Storage"],
+    intent: "재료는 인벤토리에서 먼저 빼고, 모자란 만큼 창고에서 뺍니다. 결과는 인벤토리에 먼저 넣고, 자리가 없으면 창고에 넣습니다.",
     links: ["CraftingStorageAdapter --> Storage"],
     members: [
-      { sig: "-Storage inventory", desc: "제작 재료를 먼저 차감하고 결과물을 먼저 넣는 인벤토리입니다." },
-      { sig: "-Storage storage", desc: "인벤토리에서 부족한 재료를 차감하거나 결과물을 보관할 창고입니다." },
-      { sig: "+GetTotalItemCount(itemId) int", desc: "인벤토리와 창고에 나뉜 같은 아이템의 수량을 합산합니다." },
-      { sig: "+HasItem(itemId, amount) bool", desc: "두 저장공간의 합산 수량이 필요한 수량 이상인지를 확인합니다." },
-      { sig: "+RemoveItem(itemId, amount) bool", desc: "인벤토리에서 먼저 차감하고 남은 필요 수량은 창고에서 차감합니다." },
-      { sig: "+AddItem(itemId, amount) bool", desc: "결과물은 인벤토리에 먼저 추가하고 실패하면 창고에 추가합니다." },
+      { sig: "-Storage inventory", desc: "먼저 쓰는 저장공간, 인벤토리입니다." },
+      { sig: "-Storage storage", desc: "그다음에 쓰는 저장공간, 창고입니다." },
+      { sig: "+GetTotalItemCount(itemId) int", desc: "두 곳의 수량을 더합니다." },
+      { sig: "+HasItem(itemId, amount) bool", desc: "두 곳을 합쳐 필요한 만큼 있는지 확인합니다." },
+      { sig: "+RemoveItem(itemId, amount) bool", desc: "인벤토리부터 빼고, 모자란 만큼 창고에서 뺍니다." },
+      { sig: "+AddItem(itemId, amount) bool", desc: "인벤토리에 전부 들어가지 않으면 창고에 넣습니다. 수량을 두 곳에 나눠 넣지는 않습니다." },
+      { sig: "+TryChange(change) bool", desc: "두 곳의 칸을 복사해 두고 일을 진행합니다. 실패하면 복사해 둔 대로 되돌립니다." },
     ],
   }),
   IItemContainer: cls({
     title: "IItemContainer",
-    summary: "서로 다른 아이템 창을 같은 이동 시스템에 연결하기 위한 공통 인터페이스입니다.",
-    source: "src/Assets/00_Scripts/Storage_Scripts/StorageLogic/IItemContainer.cs",
+    summary: "인벤토리, 창고, 상자, 장비창을 같은 방법으로 다루기 위한 약속입니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/IItemContainer.cs",
     classes: ["InventoryContainerAdapter", "StorageContainerAdapter", "TargetInventoryContainerAdapter", "EquipmentAdapter", "UIItemMoveManager"],
     annotation: "interface",
-    intent: "이동 관리자는 같은 인터페이스로 슬롯을 조회·검증하고 변경과 화면 갱신을 요청합니다.",
+    intent: "인벤토리, 창고, 상자, 장비창의 칸을 읽고 적는 방법을 하나로 맞췄습니다. 저장공간이 늘어도 칸을 옮기고 되돌리는 코드는 그대로 쓰고, 그 창만의 합치기·교환 조건은 UIItemMoveManager에 더합니다.",
     links: ["IItemContainer <|.. InventoryContainerAdapter", "IItemContainer <|.. StorageContainerAdapter", "IItemContainer <|.. TargetInventoryContainerAdapter", "IItemContainer <|.. EquipmentAdapter"],
     members: [
-      { sig: "+ItemContainerType ContainerType", desc: "어떤 종류의 저장공간인지 이동 관리자에게 알려 줍니다." },
-      { sig: "+IsValidSlot(x, y) bool", desc: "주어진 좌표가 이 저장공간의 유효한 슬롯인지 확인합니다." },
-      { sig: "+GetItemId(x, y) int", desc: "주어진 슬롯에 든 아이템의 ID를 읽어 옵니다." },
-      { sig: "+GetAmount(x, y) int", desc: "주어진 슬롯에 든 아이템의 수량을 읽어 옵니다." },
-      { sig: "+SetSlot(x, y, itemId) bool", desc: "슬롯에 지정한 아이템과 수량을 기록할 수 있게 합니다." },
-      { sig: "+ClearSlot(x, y) bool", desc: "이동 후 출발지 슬롯의 아이템을 비울 수 있게 합니다." },
-      { sig: "+CanDrop(payload, toX, toY) bool", desc: "드래그 중인 아이템을 대상 슬롯에 놓을 수 있는지 확인합니다." },
-      { sig: "+RefreshUI()", desc: "변경된 슬롯 상태를 해당 화면에 반영하도록 요청합니다." },
+      { sig: "+ItemContainerType ContainerType", desc: "인벤토리인지, 창고인지 같은 저장공간의 종류입니다." },
+      { sig: "+int Width", desc: "가로 칸 수입니다." },
+      { sig: "+int Height", desc: "세로 칸 수입니다." },
+      { sig: "+IsValidSlot(x, y) bool", desc: "있는 칸인지 확인합니다." },
+      { sig: "+IsEmpty(x, y) bool", desc: "빈칸인지 확인합니다." },
+      { sig: "+GetItemId(x, y) int", desc: "칸에 든 아이템의 ID를 읽습니다." },
+      { sig: "+GetAmount(x, y) int", desc: "칸에 든 아이템의 수량을 읽습니다." },
+      { sig: "+SetSlot(x, y, itemId, amount) bool", desc: "칸에 아이템과 수량을 적습니다. 받을 수 없으면 거짓을 돌려줍니다." },
+      { sig: "+ClearSlot(x, y) bool", desc: "칸을 비웁니다." },
+      { sig: "+CanDrop(payload, toX, toY) bool", desc: "끌고 온 아이템을 그 칸에 놓을 수 있는지 확인합니다." },
+      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "끌고 온 아이템을 놓습니다." },
+      { sig: "+HandleClick(x, y) bool", desc: "칸을 클릭했을 때 할 일을 정합니다." },
+      { sig: "+RefreshUI()", desc: "바뀐 칸을 화면에 다시 그립니다." },
     ],
   }),
   UIItemMoveManager: cls({
     title: "UIItemMoveManager",
-    summary: "컨테이너 간 이동, 병합, 스왑, 자동 이동, 장비 검증을 중앙에서 처리합니다.",
-    source: "src/Assets/00_Scripts/Storage_Scripts/StorageLogic/UIItemMoveManager.cs",
-    classes: ["IItemContainer", "Storage", "EquipmentAdapter"],
-    intent: "출발지와 목적지를 공통 컨테이너로 조회해 이동·교체를 검증합니다. 이동 중 일부 기록이 실패하면 바뀐 슬롯을 되돌리는 분기가 있습니다.",
-    links: ["UIItemMoveManager --> IItemContainer"],
+    summary: "Storage를 쓰는 창 네 개의 클릭 이동, 끌어 놓기, 자동 줍기가 모두 지나는 한곳입니다. 확인하고 옮기며, 도중에 실패하면 되돌립니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/UIItemMoveManager.cs",
+    classes: ["IItemContainer", "QuickMoveDestinationPolicy", "EquipmentSlotRule", "LootAutoPickup"],
+    intent: "두 칸을 확인한 뒤에만 옮깁니다. 한쪽을 적고 다른 쪽을 적지 못하면 먼저 적은 칸을 되돌려, 아이템이 늘거나 사라지지 않게 합니다.",
+    links: ["UIItemMoveManager --> IItemContainer", "UIItemMoveManager ..> QuickMoveDestinationPolicy", "UIItemMoveManager ..> EquipmentSlotRule"],
     members: [
-      { sig: "-Dictionary~ItemContainerType, IItemContainer~ containers", desc: "저장공간 종류로 조회할 수 있게 각 컨테이너를 등록합니다." },
-      { sig: "-HashSet~ItemContainerType~ activeUIStates", desc: "퀵무브 목적지를 결정할 때 참고할 열린 화면의 종류를 보관합니다." },
-      { sig: "+RegisterContainer(container)", desc: "새 컨테이너를 해당 저장공간 종류로 등록합니다." },
-      { sig: "+CanMove(fromType, toType, toX) bool", desc: "출발과 목적지 슬롯에 대해 이동·병합·교체가 가능한지 확인합니다." },
-      { sig: "+TryMove(fromType, toType, toX) bool", desc: "검증을 통과한 이동·교체·병합을 적용하고 화면을 갱신합니다." },
-      { sig: "-TryMerge(from, to, toX) bool", desc: "같은 아이템을 최대 스택 수량까지 목적지에 합칩니다." },
-      { sig: "+TryAutoMove(fromType, fromX, fromY) bool", desc: "열린 창과 아이템 종류에 따라 자동 이동할 공간이나 장비 슬롯을 고릅니다." },
+      { sig: "-Dictionary~ItemContainerType, IItemContainer~ containers", desc: "종류로 찾을 수 있게 등록해 둔 저장공간들입니다." },
+      { sig: "-HashSet~ItemContainerType~ activeUIStates", desc: "지금 열려 있는 창의 종류입니다." },
+      { sig: "+RegisterContainer(container)", desc: "저장공간을 종류별로 등록합니다." },
+      { sig: "+ReleaseContainer(container)", desc: "씬이 바뀌어 창이 사라질 때 그 창의 저장공간을 등록에서 뺍니다. 새 창이 이미 등록했으면 그대로 둡니다." },
+      { sig: "+SetUIActive(type, isActive)", desc: "창이 열리고 닫힌 것을 기록합니다." },
+      { sig: "+CanMove(fromType, fromX, fromY, toType, toX, toY) bool", desc: "옮기거나, 합치거나, 맞바꿀 수 있는지 확인합니다. 다른 창끼리 맞바꾸기는 인벤토리와 장비창 사이에서만 됩니다." },
+      { sig: "+TryMove(fromType, fromX, fromY, toType, toX, toY) bool", desc: "확인을 통과하면 옮기고 두 화면을 다시 그립니다. 도중에 실패하면 되돌립니다." },
+      { sig: "-TryEquipOneFromStack(from, fromX, fromY, equipment, slotX, slotY) bool", desc: "겹쳐 있는 장비는 한 개만 끼우고 나머지는 원래 칸에 남깁니다." },
+      { sig: "-TryMerge(from, fromX, fromY, to, toX, toY) bool", desc: "같은 아이템을 한 칸에 담을 수 있는 최대 수량까지 합칩니다." },
+      { sig: "+TryAutoMove(fromType, fromX, fromY) bool", desc: "클릭한 아이템을 QuickMoveDestinationPolicy가 고른 곳으로 보냅니다." },
+      { sig: "-TryMoveToFirstFittingSlot(fromType, fromX, fromY, toType) bool", desc: "목적지에서 처음으로 맞는 칸을 찾아 옮깁니다." },
+      { sig: "+IsUIOpen(type) bool", desc: "그 창이 열려 있는지 알려 줍니다. 인벤토리는 늘 열린 것으로 봅니다." },
+    ],
+  }),
+  QuickMoveDestinationPolicy: cls({
+    title: "QuickMoveDestinationPolicy",
+    summary: "아이템을 한 번 클릭했을 때, 지금 열린 창에 맞춰 어디로 보낼지 정합니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/QuickMoveDestinationPolicy.cs",
+    classes: ["UIItemMoveManager", "EquipmentSlotRule"],
+    annotation: "static",
+    intent: "플레이어가 열어 둔 창이 곧 보내고 싶은 곳이라고 봅니다. 옮기는 방법은 모르고 목적지만 답합니다.",
+    decision: "같은 클릭이라도 상자를 뒤질 때와 창고를 정리할 때 가야 할 곳이 다릅니다. 이 순서가 옮기는 코드에 섞이면, 순서만 바꾸려 해도 이동 규칙까지 건드리게 됩니다.",
+    final: "상자·창고·장비창에서 클릭하면 인벤토리로 옵니다. 인벤토리에서 소모품을 클릭하면 먼저 사용해 보고, 쓰지 않았거나 다른 아이템이면 상자 창, 창고 순서로 열린 곳을 찾습니다. 둘 다 닫혀 있고 장비창이 열려 있으면, 장비일 때만 장비창으로 보냅니다.",
+    next: "보낼 곳이 가득 차도 다음 후보를 찾지 않고 그대로 둡니다.",
+    links: ["UIItemMoveManager ..> QuickMoveDestinationPolicy", "QuickMoveDestinationPolicy ..> EquipmentSlotRule"],
+    members: [
+      { sig: "+TryChoose(from, itemId, isWindowOpen, destination) bool", desc: "출발한 곳, 아이템, 열린 창을 보고 목적지를 고릅니다. 보낼 곳이 없으면 거짓입니다." },
+      { sig: "+CanReplaceItemIn(destination) bool", desc: "이미 찬 칸에도 놓을 수 있는지 답합니다. 장비창만 끼고 있던 장비와 맞바꿉니다." },
+    ],
+  }),
+  EquipmentSlotRule: cls({
+    title: "EquipmentSlotRule",
+    summary: "투구 칸에는 투구만 들어가게, 장비창의 칸마다 받을 부위를 정합니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/EquipmentSlotRule.cs",
+    classes: ["EquipmentAdapter", "UIItemMoveManager", "QuickMoveDestinationPolicy"],
+    annotation: "static",
+    intent: "부위와 칸의 짝은 여기서 정합니다. 끌어 놓기도, 클릭도, 장비창도 같은 답을 씁니다.",
+    decision: "칸 번호는 저장 파일에 적히는 자리이기도 합니다. 순서가 여러 곳에 적혀 서로 어긋나면, 저장한 장비가 다른 부위로 되살아날 수 있습니다.",
+    final: "투구, 액세서리, 갑옷, 무기, 신발 순서로 칸 번호를 정합니다. 아이템의 부위로 맞는 칸을 찾고, 그 칸이 놓으려는 칸과 같을 때만 낄 수 있습니다.",
+    next: "순서를 바꾸면 이미 저장된 장비의 자리도 함께 옮겨야 합니다.",
+    links: ["EquipmentAdapter ..> EquipmentSlotRule", "UIItemMoveManager ..> EquipmentSlotRule"],
+    members: [
+      { sig: "-EquipmentSlotType[] slotOrder", desc: "칸 번호 순서대로 적은 부위 목록입니다." },
+      { sig: "+IsEquippable(itemId) bool", desc: "장비인지 확인합니다." },
+      { sig: "+CanEquip(itemId, slotIndex) bool", desc: "그 칸에 낄 수 있는지 확인합니다." },
+      { sig: "+TryFindSlot(itemId, slotIndex) bool", desc: "부위에 맞는 칸 번호를 찾습니다." },
+    ],
+  }),
+  EquipmentStatApplier: cls({
+    title: "EquipmentStatApplier",
+    summary: "장비를 끼면 강해지고 벗으면 원래대로 돌아오게, 장비의 능력치를 플레이어에게 더하고 뺍니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/EquipmentStatApplier.cs",
+    classes: ["EquipmentAdapter", "EquipmentSlotRule"],
+    intent: "장비창의 칸이 바뀐 것과 능력치가 바뀐 것을 따로 다룹니다. 장비창은 무엇을 벗고 무엇을 꼈는지만 알려 줍니다.",
+    decision: "장비를 맞바꿀 때 벗은 장비의 능력치를 빼지 않으면, 바꿔 낄 때마다 계속 강해집니다.",
+    final: "벗은 장비의 능력치를 먼저 빼고, 새로 낀 장비의 능력치를 더합니다. 장비창을 처음 준비할 때는 이미 끼고 있던 장비를 한꺼번에 반영합니다.",
+    next: "씬에서 플레이어를 태그로 찾습니다. 찾지 못하면 알리지 않고 아무것도 바꾸지 않습니다.",
+    links: ["EquipmentAdapter --> EquipmentStatApplier"],
+    members: [
+      { sig: "+Replace(oldItemId, newItemId)", desc: "벗은 장비만큼 빼고, 낀 장비만큼 더합니다. 없는 쪽은 -1입니다." },
+      { sig: "+ApplyAll(equippedItemIds)", desc: "이미 끼고 있는 장비들의 능력치를 한꺼번에 더합니다." },
+      { sig: "-FindPlayerStat() PlayerStat", desc: "플레이어의 능력치를 찾습니다." },
+      { sig: "-TryGetEquipmentData(itemId, equipment) bool", desc: "아이템이 장비일 때만 능력치 정보를 꺼냅니다." },
+    ],
+  }),
+  LootAutoPickup: cls({
+    title: "LootAutoPickup",
+    summary: "상자를 열고 잠시 기다리면 아이템이 한 칸씩 인벤토리로 들어옵니다. 창을 닫으면 멈춥니다.",
+    source: "src/Assets/00_Scripts/Items/Loot/LootAutoPickup.cs",
+    classes: ["UIItemMoveManager", "TargetInventoryContainerAdapter", "Storage"],
+    intent: "상자를 연 뒤 시간을 두고 한 칸씩 줍습니다. 어느 상자 칸을 어느 빈자리로 보낼지 여기서 고릅니다. 옮기기는 손으로 옮길 때와 같은 규칙을 씁니다.",
+    decision: "줍는 도중 창을 닫거나 다른 상자를 열 수 있습니다. 앞서 하던 줍기가 남아 있으면 닫은 상자에서 아이템이 계속 들어옵니다.",
+    final: "1초 뒤부터 0.2초마다 한 칸씩 옮깁니다. 한 번에 그 칸의 묶음 전체나 합칠 수 있는 만큼을 옮깁니다. 추출할 수 있는 아이템만 줍습니다. 새 상자를 열면 하던 줍기를 멈추고 다시 시작하며, 들어갈 자리가 없으면 끝납니다.",
+    next: "기다리는 시간은 코드에 적혀 있어, 상자 종류마다 다르게 할 수 없습니다.",
+    links: ["LootAutoPickup --> UIItemMoveManager", "LootAutoPickup --> Storage"],
+    members: [
+      { sig: "+LootAutoPickup(lootWindow, progressImage)", desc: "상자 창과 진행 표시 그림을 받습니다. 상자 창이 꺼지면 줍기도 멈춥니다." },
+      { sig: "+Start(lootStorage)", desc: "하던 줍기를 멈추고 이 상자에서 새로 시작합니다." },
+      { sig: "+Stop()", desc: "줍기를 멈추고 진행 표시를 비웁니다." },
+      { sig: "-PickUpAll(lootStorage) IEnumerator", desc: "정해진 간격으로 한 칸씩, 더 주울 것이 없을 때까지 옮깁니다." },
+      { sig: "-TryPickUpNext(lootStorage) bool", desc: "주울 수 있는 아이템이 든 칸을 찾아 인벤토리로 옮깁니다." },
+      { sig: "-IsExtractable(slot) bool", desc: "추출할 수 있는 아이템인지 확인합니다." },
+      { sig: "-TryFindInventorySlot(fromX, fromY, toX, toY) bool", desc: "인벤토리에서 들어갈 칸을 찾습니다." },
     ],
   }),
   InventoryContainerAdapter: cls({
     title: "InventoryContainerAdapter",
-    summary: "인벤토리 HUD와 Storage 모델을 IItemContainer로 연결하는 Adapter입니다.",
-    source: "src/Assets/00_Scripts/Inventory_Scripts/InventoryLogic/InventoryContainerAdapter.cs",
+    summary: "인벤토리를 공통 이동 규칙에 연결합니다. 소비 아이템은 클릭하면 먼저 사용합니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/InventoryContainerAdapter.cs",
     classes: ["IItemContainer", "Storage", "UIItemMoveManager"],
     links: ["InventoryContainerAdapter ..|> IItemContainer", "InventoryContainerAdapter --> Storage"],
     members: [
-      { sig: "-PlayerInventoryHud hud", desc: "인벤토리 슬롯 내용을 다시 그릴 화면을 참조합니다." },
-      { sig: "+ItemContainerType ContainerType", desc: "이동 관리자에게 인벤토리 컨테이너로 등록될 종류를 제공합니다." },
-      { sig: "+SetSlot(x, y, itemId) bool", desc: "좌표를 검사한 뒤 인벤토리 슬롯에 아이템과 수량을 기록합니다." },
-      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "유효한 인벤토리 좌표로의 드롭을 이동 관리자에게 전달합니다." },
-      { sig: "+HandleClick(x, y) bool", desc: "소비 아이템은 사용을 먼저 시도하고 그 외에는 자동 이동을 요청합니다." },
-      { sig: "+RefreshUI()", desc: "인벤토리 HUD에 변경된 슬롯 내용을 다시 표시합니다." },
+      { sig: "-PlayerInventoryHud hud", desc: "칸이 바뀌면 다시 그릴 인벤토리 화면입니다." },
+      { sig: "+ItemContainerType ContainerType", desc: "인벤토리임을 알려 줍니다." },
+      { sig: "+SetSlot(x, y, itemId, amount) bool", desc: "있는 칸이면 아이템과 수량을 적습니다." },
+      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "놓은 칸으로 옮겨 달라고 요청합니다." },
+      { sig: "+HandleClick(x, y) bool", desc: "소비 아이템이면 먼저 사용하고, 쓰지 못했거나 다른 아이템이면 자동 이동을 요청합니다." },
+      { sig: "+RefreshUI()", desc: "인벤토리 화면을 다시 그립니다." },
     ],
   }),
   StorageContainerAdapter: cls({
     title: "StorageContainerAdapter",
-    summary: "창고 패널과 Storage 모델을 IItemContainer로 연결하는 Adapter입니다.",
-    source: "src/Assets/00_Scripts/Storage_Scripts/StorageLogic/StorageContainerAdapter.cs",
+    summary: "창고를 공통 이동 규칙에 연결합니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/StorageContainerAdapter.cs",
     classes: ["IItemContainer", "Storage", "UIItemMoveManager"],
     links: ["StorageContainerAdapter ..|> IItemContainer", "StorageContainerAdapter --> Storage"],
     members: [
-      { sig: "-StoragePanelUI panelUI", desc: "창고 슬롯 내용을 다시 그릴 패널을 참조합니다." },
-      { sig: "+ItemContainerType ContainerType", desc: "이동 관리자에게 창고 컨테이너로 등록될 종류를 제공합니다." },
-      { sig: "+IsValidSlot(x, y) bool", desc: "런타임 창고 모델에서 해당 슬롯 좌표가 유효한지 확인합니다." },
-      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "창고의 지정 슬롯으로 옮기는 요청을 이동 관리자에게 전달합니다." },
-      { sig: "+HandleClick(x, y) bool", desc: "창고에서 클릭한 아이템의 자동 이동을 요청합니다." },
-      { sig: "+RefreshUI()", desc: "창고 패널에 최신 슬롯 상태를 다시 표시합니다." },
+      { sig: "-StoragePanelUI panelUI", desc: "칸이 바뀌면 다시 그릴 창고 화면입니다." },
+      { sig: "+ItemContainerType ContainerType", desc: "창고임을 알려 줍니다." },
+      { sig: "+IsValidSlot(x, y) bool", desc: "창고에 있는 칸인지 확인합니다." },
+      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "놓은 칸으로 옮겨 달라고 요청합니다." },
+      { sig: "+HandleClick(x, y) bool", desc: "클릭한 아이템의 자동 이동을 요청합니다." },
+      { sig: "+RefreshUI()", desc: "창고 화면을 다시 그립니다." },
     ],
   }),
   TargetInventoryContainerAdapter: cls({
     title: "TargetInventoryContainerAdapter",
-    summary: "루팅 창과 Storage 모델을 IItemContainer로 연결하는 Adapter입니다.",
-    source: "src/Assets/00_Scripts/Storage_Scripts/StorageLogic/TargetInventoryContainerAdapter.cs",
-    classes: ["IItemContainer", "Storage", "UIItemMoveManager"],
+    summary: "탐험 중에 연 상자를 공통 이동 규칙에 연결합니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/TargetInventoryContainerAdapter.cs",
+    classes: ["IItemContainer", "Storage", "UIItemMoveManager", "LootAutoPickup"],
     links: ["TargetInventoryContainerAdapter ..|> IItemContainer", "TargetInventoryContainerAdapter --> Storage"],
     members: [
-      { sig: "-TargetInventoryHud hud", desc: "탐험 중 조회하는 루팅창의 HUD를 참조합니다." },
-      { sig: "+ItemContainerType ContainerType", desc: "이동 관리자에게 루팅 컨테이너로 등록될 종류를 제공합니다." },
-      { sig: "+IsValidSlot(x, y) bool", desc: "루팅 창의 슬롯 범위에 해당 좌표가 포함되는지 확인합니다." },
-      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "루팅 창으로 드롭한 아이템의 이동을 요청합니다." },
-      { sig: "+HandleClick(x, y) bool", desc: "클릭한 전리품을 루팅 창에서 자동 이동하도록 요청합니다." },
-      { sig: "+RefreshUI()", desc: "루팅 창에 변경된 슬롯 내용을 다시 표시합니다." },
+      { sig: "-TargetInventoryHud hud", desc: "칸이 바뀌면 다시 그릴 상자 화면입니다." },
+      { sig: "+ItemContainerType ContainerType", desc: "상자임을 알려 줍니다." },
+      { sig: "+IsValidSlot(x, y) bool", desc: "상자에 있는 칸인지 확인합니다." },
+      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "놓은 칸으로 옮겨 달라고 요청합니다." },
+      { sig: "+HandleClick(x, y) bool", desc: "클릭한 전리품의 자동 이동을 요청합니다." },
+      { sig: "+RefreshUI()", desc: "상자 화면을 다시 그립니다." },
     ],
   }),
   EquipmentAdapter: cls({
     title: "EquipmentAdapter",
-    summary: "장비창을 IItemContainer로 연결하고 슬롯 타입 검증과 장비 스탯 반영을 처리합니다.",
-    source: "src/Assets/00_Scripts/Equipment/EquipmentAdapter.cs",
-    classes: ["IItemContainer", "Storage", "UIItemMoveManager"],
-    links: ["EquipmentAdapter ..|> IItemContainer", "EquipmentAdapter --> Storage"],
+    summary: "장비창을 공통 이동 규칙에 연결합니다. 어느 칸에 놓아도 부위에 맞는 칸에 끼웁니다.",
+    source: "src/Assets/00_Scripts/Items/Containers/EquipmentAdapter.cs",
+    classes: ["IItemContainer", "EquipmentSlotRule", "EquipmentStatApplier", "Storage", "UIItemMoveManager"],
+    intent: "부위 확인은 EquipmentSlotRule에, 능력치 반영은 EquipmentStatApplier에 맡기고, 장비창의 칸만 바꿉니다. 한 칸에는 장비 한 개만 들어갑니다.",
+    links: ["EquipmentAdapter ..|> IItemContainer", "EquipmentAdapter --> Storage", "EquipmentAdapter ..> EquipmentSlotRule", "EquipmentAdapter --> EquipmentStatApplier"],
     members: [
-      { sig: "-EquipmentHud hud", desc: "장착 상태를 화면에 반영할 장비 HUD를 참조합니다." },
-      { sig: "+CanEquipItemToSlot(itemId, x, y) bool", desc: "아이템의 장비 부위가 대상 장비 슬롯과 일치하는지 확인합니다." },
-      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "놓은 아이템에 맞는 장비 위치를 구해 이동을 요청합니다." },
-      { sig: "+SetSlot(x, y, itemId) bool", desc: "장비 슬롯에 아이템을 기록하고 변경된 장비의 능력치를 반영합니다." },
-      { sig: "+ClearSlot(x, y) bool", desc: "장비 슬롯을 비우고 해제한 장비의 능력치를 제거합니다." },
-      { sig: "-UpdatePlayerStats(oldItemId, newItemId)", desc: "이전 장비의 능력치를 빼고 새 장비의 능력치를 더합니다." },
-      { sig: "+RefreshUI()", desc: "장비 HUD에 변경된 장착 상태를 다시 표시합니다." },
+      { sig: "-EquipmentHud hud", desc: "칸이 바뀌면 다시 그릴 장비창 화면입니다." },
+      { sig: "-EquipmentStatApplier statApplier", desc: "끼고 벗은 장비의 능력치를 반영합니다." },
+      { sig: "+CanDrop(payload, toX, toY) bool", desc: "장비이고, 맞는 칸에 낄 수 있는지 확인합니다." },
+      { sig: "+HandleDrop(payload, toX, toY) bool", desc: "부위에 맞는 칸을 찾아 그곳에 끼웁니다." },
+      { sig: "+SetSlot(x, y, itemId, amount) bool", desc: "부위가 맞으면 장비를 끼우고 능력치를 바꿉니다. 맞지 않으면 받지 않습니다." },
+      { sig: "+ClearSlot(x, y) bool", desc: "장비를 벗기고 그만큼 능력치를 뺍니다." },
+      { sig: "+ApplyInitialEquippedStats()", desc: "장비창을 처음 준비할 때, 이미 끼고 있던 장비의 능력치를 반영합니다." },
+      { sig: "+RefreshUI()", desc: "장비창 화면을 다시 그립니다." },
     ],
   }),
   Storage: cls({
     title: "Storage",
-    summary: "인벤토리, 창고, 장비창, 루팅창이 공유하는 런타임 슬롯 데이터 모델입니다.",
-    source: "src/Assets/00_Scripts/Storage_Scripts/StorageLogic/Storage.cs",
-    classes: ["StorageSlot", "StorageData", "StorageRepository"],
-    intent: "런타임 슬롯은 2차원 배열로 접근하며, 저장할 때는 아이템이 들어 있는 슬롯만 저장용 데이터로 변환합니다.",
+    summary: "인벤토리, 창고, 장비창, 상자가 똑같이 쓰는 칸 묶음입니다.",
+    source: "src/Assets/00_Scripts/Items/Storage/Storage.cs",
+    classes: ["StorageSlot", "StorageData", "StorageRepository", "CraftingStorageAdapter"],
+    intent: "칸에 무엇이 몇 개 있는지만 압니다. 어느 화면에 그려지는지는 모릅니다. 크기는 창고 7×10, 인벤토리 5×2, 장비창 5×1, 상자 4×3입니다.",
     links: ["Storage *-- StorageSlot", "Storage --> StorageData"],
     members: [
-      { sig: "-StorageSlot[,] slots", desc: "좌표별 아이템과 수량을 보관하는 2차원 슬롯 배열입니다." },
-      { sig: "+LoadFromDB(rows)", desc: "저장 데이터의 좌표와 수량으로 슬롯을 복구합니다." },
-      { sig: "+GetSlot(x, y) StorageSlot", desc: "유효한 좌표의 런타임 슬롯을 조회합니다." },
-      { sig: "+SetItem(x, y, itemId)", desc: "지정한 위치에 아이템 ID와 수량을 기록합니다." },
-      { sig: "+ClearSlot(x, y)", desc: "아이템이 이동한 뒤 지정 슬롯을 빈 상태로 바꿉니다." },
-      { sig: "+ExportToStorageData(storageType, saveId) List~StorageData~", desc: "아이템이 있는 슬롯만 저장 공간 종류와 저장 슬롯 ID를 포함해 내보냅니다." },
+      { sig: "-StorageSlot[,] slots", desc: "가로와 세로 자리로 찾는 칸들입니다." },
+      { sig: "+LoadFromDB(rows)", desc: "칸을 모두 비운 뒤, 저장된 자리와 수량대로 채웁니다." },
+      { sig: "+GetSlot(x, y) StorageSlot", desc: "그 자리의 칸을 찾아 줍니다." },
+      { sig: "+SetItem(x, y, itemId, amount)", desc: "칸에 아이템과 수량을 적습니다." },
+      { sig: "+ClearSlot(x, y)", desc: "칸 하나를 비웁니다." },
+      { sig: "+ClearAll()", desc: "모든 칸을 비웁니다. 탐험에서 죽었을 때 인벤토리와 장비창에 씁니다." },
+      { sig: "+CaptureItems()", desc: "모든 칸의 아이템과 수량을 복사해 둡니다." },
+      { sig: "+RestoreItems(items)", desc: "복사해 둔 내용대로 모든 칸을 되돌립니다." },
+      { sig: "+AddItem(itemId, amount) bool", desc: "같은 아이템이 덜 찬 칸부터 채우고, 남으면 빈칸에 넣습니다." },
+      { sig: "+ExportToStorageData(storageType, saveId) List~StorageData~", desc: "채워진 칸만 저장용 데이터로 바꿉니다." },
     ],
   }),
   StorageSlot: cls({
     title: "StorageSlot",
-    summary: "Storage의 한 칸을 표현하는 슬롯 데이터입니다.",
-    source: "src/Assets/00_Scripts/Storage_Scripts/StorageLogic/StorageSlot.cs",
+    summary: "저장공간의 한 칸입니다.",
+    source: "src/Assets/00_Scripts/Items/Storage/StorageSlot.cs",
     classes: ["Storage"],
     links: ["Storage *-- StorageSlot"],
     members: [
-      { sig: "+int X", desc: "슬롯의 가로 좌표를 저장합니다." },
-      { sig: "+int Y", desc: "슬롯의 세로 좌표를 저장합니다." },
-      { sig: "+int ItemId", desc: "이 슬롯에 들어 있는 아이템의 ID를 보관합니다." },
-      { sig: "+int Amount", desc: "이 슬롯에 들어 있는 아이템의 수량을 보관합니다." },
-      { sig: "+bool IsEmpty", desc: "아이템 ID가 음수이거나 수량이 0 이하이면 빈 슬롯으로 판단합니다." },
-      { sig: "+SetItem(itemId, amount)", desc: "슬롯에 아이템 ID와 수량을 기록합니다." },
-      { sig: "+Clear()", desc: "아이템 ID와 수량을 빈 슬롯의 값으로 초기화합니다." },
+      { sig: "+int X", desc: "가로 자리입니다." },
+      { sig: "+int Y", desc: "세로 자리입니다." },
+      { sig: "+int ItemId", desc: "들어 있는 아이템의 ID입니다. 비어 있으면 -1입니다." },
+      { sig: "+int Amount", desc: "들어 있는 수량입니다." },
+      { sig: "+bool IsEmpty", desc: "아이템이 없거나 수량이 0이면 빈칸입니다." },
+      { sig: "+SetItem(itemId, amount)", desc: "아이템과 수량을 적습니다. 수량이 0이면 칸을 비웁니다." },
+      { sig: "+Clear()", desc: "칸을 비웁니다." },
     ],
   }),
   StorageData: cls({
     title: "StorageData",
-    summary: "Storage와 StorageRepository가 슬롯 저장·복원에 사용하는 데이터입니다. 공개 코드에는 StorageRepository의 사용처가 포함돼 있습니다.",
-    source: "src/Assets/00_Scripts/DataBase/StorageRepository.cs",
+    summary: "저장할 때 칸 하나를 옮겨 적는 데이터입니다. 저장 슬롯, 저장공간 종류, 아이템, 수량, 자리를 담습니다. 공개 코드에서는 이 데이터를 쓰는 StorageRepository를 볼 수 있습니다.",
+    source: "src/Assets/00_Scripts/DataManagement/Saves/StorageRepository.cs",
     classes: ["Storage", "StorageRepository"],
-    links: ["Storage --> StorageData"],
+    links: ["Storage --> StorageData", "StorageRepository --> StorageData"],
     members: [],
   }),
   StorageRepository: cls({
     title: "StorageRepository",
-    summary: "StorageData와 SQLite row 사이를 매핑하는 Repository입니다.",
-    source: "src/Assets/00_Scripts/DataBase/StorageRepository.cs",
+    summary: "저장용 데이터를 SQLite 표에 넣고, 저장 슬롯 번호로 다시 꺼냅니다.",
+    source: "src/Assets/00_Scripts/DataManagement/Saves/StorageRepository.cs",
     classes: ["StorageData", "StorageItem", "DBLoader"],
-    intent: "저장 슬롯 ID로 SQLite 행을 조회하고 저장용 데이터로 변환합니다. 슬롯 데이터를 다시 저장할 때 기존 행을 지우고 새 행을 추가할 수 있습니다.",
-    links: ["StorageRepository --> DBLoader", "StorageRepository --> StorageData"],
+    intent: "보관 아이템의 표를 읽고 쓰는 일을 여기로 모읍니다. 나머지 코드는 StorageData만 주고받습니다.",
+    links: ["StorageRepository --> DBLoader", "StorageRepository --> StorageData", "StorageRepository --> StorageItem"],
     members: [
-      { sig: "-DBLoader _dbLoader", desc: "플레이어 저장 데이터가 있는 SQLite 연결을 조회합니다." },
-      { sig: "+GetAll() IEnumerable~StorageData~", desc: "저장 테이블의 모든 행을 런타임 저장 데이터로 읽습니다." },
-      { sig: "+MapFromRow(row) StorageData", desc: "SQLite의 저장 행을 런타임 저장 데이터로 바꿉니다." },
-      { sig: "+DeleteAllBySaveId(saveId)", desc: "특정 저장 슬롯에 속한 아이템 행을 한꺼번에 지웁니다." },
-      { sig: "+Add(data)", desc: "슬롯의 저장용 데이터를 SQLite 테이블에 행으로 추가합니다." },
-      { sig: "+GetBySaveId(saveId) IEnumerable~StorageData~", desc: "특정 저장 슬롯에 속하는 아이템 데이터만 조회합니다." },
+      { sig: "-DBLoader _dbLoader", desc: "SQLite 연결을 얻는 곳입니다." },
+      { sig: "+GetBySaveId(saveId) IEnumerable~StorageData~", desc: "그 저장 슬롯의 아이템만 꺼냅니다." },
+      { sig: "+Add(data)", desc: "칸 하나를 표의 행으로 넣습니다." },
+      { sig: "+DeleteAllBySaveId(saveId)", desc: "그 저장 슬롯의 행을 모두 지웁니다. 새로 저장하기 전에 부릅니다." },
+      { sig: "+MapFromRow(row) StorageData", desc: "표의 행을 저장용 데이터로 바꿉니다." },
+      { sig: "+GetAll() IEnumerable~StorageData~", desc: "모든 저장 슬롯의 아이템을 꺼냅니다." },
     ],
   }),
   StorageItem: cls({
     title: "StorageItem",
-    summary: "SQLite player storage table row를 표현하는 DB 모델입니다.",
-    source: "src/Assets/00_Scripts/DataBase/PlayerStorageDB.cs",
+    summary: "SQLite 저장 표의 한 행입니다. 칸 하나가 한 행이 됩니다.",
+    source: "src/Assets/00_Scripts/DataManagement/Saves/PlayerStorageDB.cs",
     classes: ["StorageRepository", "StorageData"],
     links: ["StorageRepository --> StorageItem"],
     members: [
-      { sig: "+int Id", desc: "SQLite 저장 테이블이 개별 행을 식별하는 키입니다." },
-      { sig: "+int SaveId", desc: "이 아이템 기록이 속한 저장 슬롯 ID입니다." },
-      { sig: "+int StorageType", desc: "인벤토리·창고·장비창 등 저장공간의 종류를 기록합니다." },
-      { sig: "+int ItemId", desc: "저장한 슬롯에 있던 아이템 ID를 기록합니다." },
-      { sig: "+int Quantity", desc: "저장한 슬롯에 있던 아이템 수량을 기록합니다." },
-      { sig: "+int X", desc: "복원할 슬롯의 가로 좌표를 기록합니다." },
-      { sig: "+int Y", desc: "복원할 슬롯의 세로 좌표를 기록합니다." },
+      { sig: "+int Id", desc: "행마다 자동으로 붙는 번호입니다." },
+      { sig: "+int SaveId", desc: "저장 슬롯 번호입니다." },
+      { sig: "+int StorageType", desc: "인벤토리, 창고, 장비창 중 어디인지 적습니다." },
+      { sig: "+int ItemId", desc: "아이템 ID입니다." },
+      { sig: "+int Quantity", desc: "수량입니다." },
+      { sig: "+int X", desc: "가로 자리입니다." },
+      { sig: "+int Y", desc: "세로 자리입니다." },
     ],
   }),
   DBLoader: cls({
     title: "DBLoader",
-    summary: "StreamingAssets의 SQLite DB 파일을 검색하고 연결을 캐싱/복구합니다.",
-    source: "src/Assets/00_Scripts/DataBase/DBLoader.cs",
+    summary: "게임에 들어 있는 SQLite 파일을 찾아 연결하고, 연결이 닫혀 있으면 다시 잇습니다.",
+    source: "src/Assets/00_Scripts/DataManagement/Database/DBLoader.cs",
     classes: ["StorageRepository", "GameRepositories"],
-    links: ["StorageRepository --> DBLoader"],
+    links: ["StorageRepository --> DBLoader", "GameRepositories --> DBLoader"],
     members: [
-      { sig: "+Dictionary~string, SQLiteConnection~ dbConnections", desc: "파일 키별로 열어 둔 SQLite 연결을 보관합니다." },
-      { sig: "-GetDatabaseFiles() string[]", desc: "SQLite 파일 경로 목록을 찾고 다음 조회에 재사용합니다." },
-      { sig: "+ConnectSQLite()", desc: "발견한 데이터베이스 파일에 대한 SQLite 연결을 준비합니다." },
-      { sig: "+GetConnection(key) SQLiteConnection", desc: "요청한 키의 연결을 반환하고 필요하면 연결을 다시 준비합니다." },
+      { sig: "+Dictionary~string, SQLiteConnection~ dbConnections", desc: "파일 이름으로 찾는, 열어 둔 연결들입니다." },
+      { sig: "-GetDatabaseFiles() string[]", desc: "StreamingAssets/DB 폴더에서 파일을 찾고, 찾은 목록을 다시 씁니다." },
+      { sig: "+ConnectSQLite()", desc: "찾은 파일을 모두 연결합니다." },
+      { sig: "+GetConnection(key) SQLiteConnection", desc: "이름에 맞는 연결을 줍니다. 닫혀 있으면 다시 연결합니다." },
     ],
   }),
   GameRepositories: cls({
     title: "GameRepositories",
-    summary: "DBLoader에서 연결을 받아 도메인별 Repository를 구성합니다.",
-    source: "src/Assets/00_Scripts/DataBase/GameRepositories.cs",
+    summary: "게임이 켜질 때 SQLite 파일마다 읽고 쓰는 창구를 하나씩 만들어 모아 둡니다.",
+    source: "src/Assets/00_Scripts/DataManagement/Database/GameRepositories.cs",
     classes: ["DBLoader", "StorageRepository"],
-    links: ["GameRepositories --> DBLoader"],
+    intent: "지금 게임이 쓰는 창구는 보관 아이템을 다루는 Storages입니다. 아이템 정보는 ScriptableObject에서, 몬스터와 상자의 자리는 씬의 표시점에서 읽습니다.",
+    links: ["GameRepositories --> DBLoader", "GameRepositories --> StorageRepository"],
     members: [
-      { sig: "+ItemRepository Items", desc: "게임 아이템 데이터 조회용 저장소를 제공합니다." },
-      { sig: "+MonsterSpawnPointRepository MonsterSpawns", desc: "몬스터 생성 위치 데이터 저장소를 제공합니다." },
-      { sig: "+ItemContainerSpawnPointRepository ItemContainerSpawns", desc: "아이템 상자 생성 위치 데이터 저장소를 제공합니다." },
-      { sig: "+StorageRepository Storages", desc: "보관 슬롯의 저장과 조회에 사용하는 저장소를 제공합니다." },
-      { sig: "+SaveFileRepository SaveFiles", desc: "세이브 파일 정보에 접근하는 저장소를 제공합니다." },
+      { sig: "+StorageRepository Storages", desc: "보관한 아이템을 저장하고 불러옵니다. SaveManager가 씁니다." },
+      { sig: "+ItemRepository Items", desc: "아이템 표의 창구입니다. 불러 쓰는 코드는 없습니다." },
+      { sig: "+MonsterSpawnPointRepository MonsterSpawns", desc: "몬스터 자리 표의 창구입니다. 불러 쓰는 코드는 없습니다." },
+      { sig: "+ItemContainerSpawnPointRepository ItemContainerSpawns", desc: "상자 자리 표의 창구입니다. 불러 쓰는 코드는 없습니다." },
+      { sig: "+SaveFileRepository SaveFiles", desc: "저장 파일 표의 창구입니다. 연결만 받아 두고 읽고 쓰는 함수는 없습니다." },
     ],
   }),
   PlayerRegionTracker: cls({
     title: "PlayerRegionTracker",
-    summary: "플레이어가 현재 어느 Region에 있는지 감지하고 변경 이벤트를 발행합니다.",
-    source: "src/Assets/00_Scripts/Player/Core/PlayerRegionTracker.cs",
-    classes: ["ZoneController", "RegionGraph"],
+    summary: "플레이어가 지금 어느 지역에 있는지 알아내고, 지역이 바뀔 때만 알립니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/PlayerRegionTracker.cs",
+    classes: ["ZoneController", "RegionGraph", "RegionRestrictions"],
+    intent: "구역 켜기, 지역 음악과 음성, 금지구역에서 버틸 시간이 모두 같은 판정을 씁니다. 버틸 시간의 규칙은 팀원이 구현했습니다.",
     links: ["ZoneController --> PlayerRegionTracker"],
     members: [
-      { sig: "+Region CurrentRegion", desc: "플레이어의 마지막으로 확인된 현재 지역을 제공합니다." },
-      { sig: "+Action~Region~ OnRegionChanged", desc: "현재 지역이 바뀌었을 때 새 지역을 구독자에게 알립니다." },
-      { sig: "+SetRegion(newRegion)", desc: "지역이 바뀐 경우 현재 지역을 기록하고 변경 이벤트를 보냅니다." },
-      { sig: "-TryGetGroundRegion(region) bool", desc: "발밑을 Raycast해 바닥의 RegionSurface에서 지역을 읽습니다." },
+      { sig: "+Region CurrentRegion", desc: "지금 있는 지역입니다. 어느 지역도 밟고 있지 않으면 None입니다." },
+      { sig: "+Action~Region~ OnRegionChanged", desc: "지역이 바뀌면 새 지역을 알리는 이벤트입니다." },
+      { sig: "+RestrictedZoneCountdown RestrictedZoneCountdown", desc: "금지구역에서 버틸 시간을 줄입니다. 현재 지역을 매번 넘겨줍니다." },
+      { sig: "+SetRegion(newRegion)", desc: "지역이 정말 바뀌었을 때만 기록하고 알립니다. 하이퍼루프로 도착했을 때도 부릅니다." },
+      { sig: "-TryGetGroundRegion(region) bool", desc: "발밑으로 Raycast를 내려, 바닥의 RegionSurface에서 지역을 읽습니다." },
+    ],
+  }),
+  ActiveRegionSelector: cls({
+    title: "ActiveRegionSelector",
+    summary: "플레이어가 있는 지역에서 어느 지역들을 켜 둘지 정합니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/ActiveRegionSelector.cs",
+    classes: ["ZoneController", "RegionGraph", "RegionNodeData"],
+    intent: "어디까지 깨워 둘지만 답하고, 오브젝트는 건드리지 않습니다. 깨울 범위를 바꾸려면 여기와 지역 데이터만 봅니다.",
+    decision: "현재 지역만 켜 두면 경계 너머가 비어 있습니다. 너무 많이 켜 두면 먼 지역까지 계속 돌아갑니다.",
+    final: "현재 지역에 RegionGraphSO가 적어 둔 이웃 지역을 더합니다. HashSet을 돌려주므로 같은 지역이 두 번 들어가지 않습니다.",
+    next: "이웃만 봅니다. 거리나 움직이는 방향에 따라 범위를 바꾸지는 않습니다.",
+    links: ["ZoneController --> ActiveRegionSelector", "ActiveRegionSelector --> RegionGraphSO"],
+    members: [
+      { sig: "-RegionGraphSO regionGraph", desc: "어느 지역이 서로 이웃인지 적은 데이터입니다." },
+      { sig: "+ActiveRegionSelector(regionGraph)", desc: "사용할 지역 데이터를 받습니다." },
+      { sig: "+Select(currentRegion) HashSet~Region~", desc: "현재 지역과 이웃 지역을 돌려줍니다. 지역 밖이면 비어 있습니다." },
     ],
   }),
   RegionGraph: cls({
     title: "RegionGraphSO",
-    summary: "지역과 인접 지역 관계를 데이터로 표현해 Zone Culling의 기준을 제공합니다.",
-    source: "src/Assets/00_Scripts/ZoneControllers/RegionGraph.cs",
-    classes: ["RegionNodeData", "ZoneController"],
-    intent: "ZoneController가 이 에셋의 지역별 인접 목록을 사용해 현재 위치 주변의 활성 범위를 계산합니다.",
-    links: ["RegionGraphSO *-- RegionNodeData"],
+    summary: "어느 지역이 서로 이웃인지 적어 둔 데이터입니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/RegionGraph.cs",
+    classes: ["RegionNodeData", "ActiveRegionSelector"],
+    intent: "맵의 이웃 관계를 바꿀 때 코드를 고치지 않고 에디터에서 이 데이터만 고칩니다.",
+    links: ["RegionGraphSO *-- RegionNodeData", "ActiveRegionSelector --> RegionGraphSO"],
     members: [
-      { sig: "+List~RegionNodeData~ nodes", desc: "지역마다 인접 지역을 기록한 그래프 항목을 보관합니다." },
+      { sig: "+List~RegionNodeData~ nodes", desc: "지역마다 하나씩 있는 이웃 목록입니다." },
     ],
   }),
   RegionNodeData: cls({
     title: "RegionNodeData",
-    summary: "한 Region과 해당 Region의 인접 Region 목록을 보관합니다.",
-    source: "src/Assets/00_Scripts/ZoneControllers/RegionGraph.cs",
+    summary: "지역 하나와 그 이웃 지역들입니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/RegionGraph.cs",
     classes: ["RegionGraph"],
+    links: ["RegionGraphSO *-- RegionNodeData"],
     members: [
-      { sig: "+Region region", desc: "이 그래프 항목의 기준 지역을 지정합니다." },
-      { sig: "+List~Region~ adjacentRegions", desc: "기준 지역과 함께 유지할 인접 지역 목록을 보관합니다." },
+      { sig: "+Region region", desc: "기준이 되는 지역입니다." },
+      { sig: "+List~Region~ adjacentRegions", desc: "함께 켜 둘 이웃 지역들입니다." },
     ],
   }),
   RegionZoneEntry: cls({
     title: "RegionZoneEntry",
-    summary: "Inspector에서 Region과 Zone 오브젝트를 연결하기 위한 매핑 엔트리입니다.",
-    source: "src/Assets/00_Scripts/ZoneControllers/RegionZoneEntry.cs",
+    summary: "지역 이름과 실제 오브젝트 묶음을 짝지어, 에디터에서 볼 수 있게 합니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/RegionZoneEntry.cs",
     classes: ["ZoneController", "Zone"],
-    links: ["RegionZoneEntry --> Zone"],
+    links: ["ZoneController --> RegionZoneEntry", "RegionZoneEntry --> Zone"],
     members: [
-      { sig: "+Region region", desc: "Zone 오브젝트와 연결할 지역 구분입니다." },
-      { sig: "+Zone zone", desc: "해당 지역의 활성 상태를 제어할 Zone 오브젝트입니다." },
+      { sig: "+Region region", desc: "지역 이름입니다." },
+      { sig: "+Zone zone", desc: "그 지역의 오브젝트 묶음입니다." },
     ],
   }),
   ZoneController: cls({
     title: "ZoneController",
-    summary: "현재 지역과 인접 지역만 활성화하고 협업 기능을 위한 Zone 상태 API를 제공합니다.",
-    source: "src/Assets/00_Scripts/ZoneControllers/ZoneController.cs",
-    classes: ["PlayerRegionTracker", "RegionGraph", "Zone", "ZoneState"],
-    intent: "이전 활성 지역과 다음 활성 지역을 비교해 바뀐 Zone만 켜거나 끕니다. 지역 상태 변경은 호출 API와 이벤트로 노출합니다.",
-    links: ["ZoneController --> PlayerRegionTracker", "ZoneController --> RegionGraphSO", "ZoneController --> Zone"],
+    summary: "지역이 바뀌면 필요한 구역만 켜고 멀어진 구역은 끕니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/ZoneController.cs",
+    classes: ["PlayerRegionTracker", "ActiveRegionSelector", "RegionZoneEntry", "Zone"],
+    intent: "켤 지역은 ActiveRegionSelector가 정하고, 여기서는 켜고 끄기만 합니다. 이전과 달라진 구역만 바꿔서, 이미 켜진 구역은 건드리지 않습니다.",
+    links: ["ZoneController --> PlayerRegionTracker", "ZoneController --> ActiveRegionSelector", "ZoneController --> Zone"],
     members: [
-      { sig: "-RegionGraphSO regionGraph", desc: "현재 지역 주변에서 함께 활성화할 인접 관계를 제공합니다." },
-      { sig: "-Dictionary~Region, Zone~ regionZoneMap", desc: "지역 이름으로 실제 Zone 오브젝트를 조회합니다." },
-      { sig: "-HashSet~Region~ activeRegions", desc: "다음 활성 집합과 비교할 현재 활성 지역들을 보관합니다." },
-      { sig: "+Action~Region, ZoneState~ OnZoneStateChanged", desc: "상태가 바뀐 지역과 새 상태를 구독자에게 알립니다." },
-      { sig: "+SetZoneState(region, state)", desc: "지정한 지역의 Zone에 새 상태를 전달합니다." },
-      { sig: "+SetZonesState(regions, state)", desc: "주어진 여러 지역에 같은 Zone 상태를 적용합니다." },
-      { sig: "-UpdateZones(nextRegions)", desc: "활성 집합에 새로 들어온 지역은 켜고 빠진 지역은 끕니다." },
-      { sig: "-GetRegionsToActivate(currentRegion) HashSet~Region~", desc: "현재 지역과 그래프에 기록된 인접 지역을 다음 활성 집합으로 만듭니다." },
+      { sig: "-RegionGraphSO regionGraph", desc: "ActiveRegionSelector에 넘겨줄 지역 데이터입니다." },
+      { sig: "-ActiveRegionSelector activeRegionSelector", desc: "켜 둘 지역을 정합니다." },
+      { sig: "-Dictionary~Region, Zone~ regionZoneMap", desc: "지역 이름으로 구역을 찾습니다." },
+      { sig: "-HashSet~Region~ activeRegions", desc: "지금 켜져 있는 지역들입니다." },
+      { sig: "-InitializeZones()", desc: "탐험을 시작할 때 모두 끄고, 필요한 구역만 켭니다." },
+      { sig: "-HandleRegionChanged(region)", desc: "바뀐 지역을 받아 켜 둘 지역을 다시 구합니다." },
+      { sig: "+GetZone(region) Zone", desc: "그 지역의 구역을 찾아 줍니다." },
+      { sig: "-UpdateZones(nextRegions)", desc: "새로 들어온 지역은 켜고, 빠진 지역은 끕니다." },
     ],
   }),
   Zone: cls({
     title: "Zone",
-    summary: "지역 단위 GameObject로 지역 타입과 Zone 상태를 보유합니다.",
-    source: "src/Assets/00_Scripts/ZoneControllers/Zone.cs",
-    classes: ["ZoneController", "ZoneState"],
-    links: ["Zone --> ZoneState"],
+    summary: "지역 하나의 오브젝트 묶음입니다. 처음 켜질 때 몬스터와 상자를 놓습니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/Zone.cs",
+    classes: ["ZoneController", "RegionZoneEntry"],
+    intent: "맵, 몬스터, 상자가 같은 묶음 안에 있어, 구역 하나를 끄면 함께 멈춥니다. 몬스터 종류는 지역마다 정한 비율로 뽑습니다.",
+    links: ["ZoneController --> Zone"],
     members: [
-      { sig: "+Region RegionType", desc: "이 Zone 오브젝트가 담당하는 지역을 제공합니다." },
-      { sig: "-ZoneState zoneState", desc: "현재 적용된 지역 상태를 보관합니다." },
-      { sig: "+SetZoneState(state)", desc: "다른 기능이 조회할 수 있도록 Zone의 상태 값을 갱신합니다." },
-      { sig: "+GetZoneState() ZoneState", desc: "다른 기능이 조회할 수 있도록 현재 상태를 반환합니다." },
-      { sig: "-SpawnMonster()", desc: "지역의 몬스터 생성 지점과 설정을 사용해 몬스터를 생성합니다." },
-      { sig: "-SpawnItemContainer()", desc: "지역의 아이템 상자 생성 지점에서 상자를 생성합니다." },
+      { sig: "+Region RegionType", desc: "이 구역이 어느 지역인지 알려 줍니다." },
+      { sig: "-ZoneMonsterSpawnTable _spawnTable", desc: "이 지역에 나올 몬스터와 그 비율입니다." },
+      { sig: "-SpawnMonster()", desc: "구역 안의 표시점마다 몬스터를 놓습니다." },
+      { sig: "-SpawnItemContainer()", desc: "구역 안의 표시점마다 상자를 놓고 종류를 정합니다." },
+      { sig: "-HandleMonsterDead(monster)", desc: "죽은 몬스터를 목록에서 뺍니다." },
+    ],
+  }),
+  RegionRestrictions: cls({
+    title: "RegionRestrictions",
+    owner: "both",
+    summary: "이번 탐험에서 어디가 금지구역이고 어디서 탈출할 수 있는지 정하고, 묻는 곳에 답합니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/RegionRestrictions.cs",
+    classes: ["zone-state-api", "ZoneState", "InGameSceneController", "PlayerRegionTracker"],
+    intent: "두 목록을 바꾸는 곳은 이 클래스뿐입니다. 다른 기능은 묻거나 알림을 받기만 합니다.",
+    decision: "금지구역은 시간, 소리, 지도에 함께 영향을 줍니다. 답이 두 곳에서 나오면 기능마다 다르게 행동할 수 있습니다.",
+    final: "탐험 하나에 하나만 만듭니다. 시작할 때 탈출할 수 있는 지역을 뽑고, 시간 단계가 바뀔 때마다 금지구역을 정한 수만큼 늘립니다. 마지막 한 곳은 남겨 둡니다.",
+    next: "누구나 Current로 읽을 수 있어, 어떤 기능이 쓰는지는 코드를 찾아봐야 알 수 있습니다.",
+    links: ["RegionRestrictions ..> ZoneState", "InGameSceneController --> RegionRestrictions"],
+    members: [
+      { sig: "+RegionRestrictions Current", desc: "지금 탐험의 지역 상태입니다. 탐험 밖에서는 없습니다." },
+      { sig: "+event OnZoneStateChanged", desc: "금지구역이 늘면 전체 금지구역을 알리는 이벤트입니다. 지도가 받습니다." },
+      { sig: "+RegionRestrictions(excludedRegions, restrictedCountPerCycle, escapableCount)", desc: "제외할 지역과 늘릴 수를 받고, 탈출할 수 있는 지역을 무작위로 뽑습니다." },
+      { sig: "+Begin()", desc: "탐험이 시작될 때 모두가 이 상태를 읽게 합니다." },
+      { sig: "+End()", desc: "탐험이 끝나면 상태를 거둡니다." },
+      { sig: "+IsRestricted(region) bool", desc: "금지구역인지 답합니다. 버틸 시간, 지역 음성, 지도가 묻습니다." },
+      { sig: "+IsEscapable(region) bool", desc: "탈출할 수 있는 지역인지 답합니다. 하이퍼루프가 묻습니다." },
+      { sig: "+RestrictMore(day, state)", desc: "낮·밤·새벽이 바뀔 때 금지구역을 늘리고 알립니다." },
     ],
   }),
   ZoneState: cls({
     title: "ZoneState",
-    summary: "Normal, Warning, Restricted 같은 지역 상태를 표현하는 enum입니다.",
-    source: "src/Assets/00_Scripts/ZoneControllers/ZoneState.cs",
-    classes: ["Zone", "ZoneController"],
+    owner: "both",
+    summary: "지역이 금지구역인지, 평소 상태인지 나타내는 이름입니다. 지도의 색을 정하는 데 씁니다.",
+    source: "src/Assets/00_Scripts/Exploration/Zones/ZoneState.cs",
+    classes: ["RegionRestrictions", "zone-state-api"],
     annotation: "enumeration",
+    links: ["RegionRestrictions ..> ZoneState"],
     members: [
-      { sig: "+RestrictedArea", desc: "진입한 플레이어에게 제한구역 처리를 적용하는 상태입니다." },
-      { sig: "+NormalArea", desc: "Zone 오브젝트에 기본값으로 설정된 일반 지역 상태입니다." },
-      { sig: "+WarningArea", desc: "경고 지역을 구분할 수 있도록 정의된 상태입니다." },
+      { sig: "+RestrictedArea", desc: "금지구역입니다. 지도에 붉게 칠합니다." },
+      { sig: "+NormalArea", desc: "평소 상태입니다. 지도의 처음 색입니다." },
+      { sig: "+WarningArea", desc: "곧 금지될 지역입니다. 지도 색만 정해져 있고, 이 상태로 바꾸는 코드는 없습니다." },
     ],
   }),
 });
 
-// 파트는 게임 흐름 순서(탐험 → 파밍·보관 → 제작)로 보여 준다. README의 파트 표와 같은 순서다.
 const cases = [
   {
     id: "zone-culling",
     step: "탐험",
-    scope: "플레이어가 선 지역(Region)과 이웃 지역의 오브젝트 묶음(Zone)만 켜는 활성화, 지역 인접 그래프, 현재 지역 판정, 몬스터·상자 스폰 배치, Zone 상태 API",
+    scope: "플레이어가 선 지역(Region)과 이웃 지역의 오브젝트 묶음(Zone)만 켜는 활성화, 지역 인접 그래프, 현재 지역 판정, 몬스터·상자 배치",
     heroMedia: "zoneCulling",
     heroStat: { value: "4.75ms → 2.75ms", label: "같은 게임 씬에서 Update에 걸린 CPU 시간 (모든 Zone을 켠 상태 대비)", note: "개발 환경(9950X)에서 측정" },
     title: "지금 있는 곳과 그 옆만 깨어 있는 맵",
     nodeId: "zone-culling",
     card: "지역을 옮겨 다니며 싸우고 줍는 탐험이 끊기지 않도록, 플레이어가 있는 지역과 바로 옆 지역만 깨워 두는 맵",
     play: "플레이어가 지역 경계를 넘으면 오브젝트 목록에서 새로 가까워진 지역이 켜지고, 멀어진 지역은 꺼집니다. 같은 게임 씬의 Update CPU는 약 4.75ms에서 2.75ms로 줄었습니다(약 42%).",
-    intent: "탐험에서 플레이어는 무작위 시작 지점에서 지역을 옮겨 다니며 상자를 열고 몬스터와 싸웁니다. 전투와 파밍이 재미있어도 맵 전체가 계속 돌아가 끊긴다면 그 흐름이 먼저 무너진다고 봤습니다. 먼 지역까지 모두 Update를 돌리고 메모리를 차지하면 결국 사양을 잡아먹어 플레이 경험을 해칩니다.",
-    design: "그래서 맵을 지역 단위로 나누고, 플레이어가 있는 지역과 바로 옆 지역만 깨워 두기로 했습니다. 지역끼리의 인접 관계는 코드가 아니라 데이터로 두고, 몬스터·상자 스폰 지점도 같은 맵 데이터로 배치했습니다. 금지구역·하이퍼루프 같은 지역 기반 기능(팀원 구현)도 같은 지역 구분을 쓰도록 했습니다.",
-    build: "플레이어 발밑으로 Raycast를 내려 현재 지역을 확인하고, 지역이 바뀔 때만 알립니다. 그러면 지역 그래프에서 현재·인접 지역을 구해 이전에 켜 둔 집합과의 차이만 켜고 끕니다. 화면에 그리지 않는 렌더링 컬링이 아니라 Zone 오브젝트 자체를 켜고 끄는 방식입니다. 몬스터·상자 스폰 지점은 SQLite 데이터에서 불러옵니다. 외부 기능이 Zone 내부를 몰라도 지역 상태를 바꾸고 구독할 수 있는 상태 API도 두었습니다.",
+    intent: "탐험에서 플레이어는 지역을 옮겨 다니며 상자를 열고 몬스터와 싸웁니다. 전투와 파밍이 재미있어도 맵 전체가 계속 돌아가 끊긴다면 그 흐름이 먼저 무너진다고 봤습니다. 먼 지역까지 모두 Update를 돌리고 메모리를 차지하면 결국 사양을 잡아먹어 플레이 경험을 해칩니다.",
+    design: "그래서 맵을 지역 단위로 나누고, 플레이어가 있는 지역과 바로 옆 지역만 깨워 두기로 했습니다. 지역끼리의 인접 관계는 코드가 아니라 데이터로 두고, 몬스터와 상자가 놓일 자리는 각 지역 안에 표시점으로 두어 지역과 함께 켜지고 꺼지게 했습니다. 금지구역·하이퍼루프 같은 지역 기반 기능(팀원 구현)도 같은 지역 구분을 쓰도록 했습니다.",
+    build: "플레이어 발밑으로 Raycast를 내려 현재 지역을 확인하고, 지역이 바뀔 때만 알립니다. 그러면 지역 그래프에서 현재 지역과 이웃 지역을 구해 이전에 켜 둔 집합과의 차이만 켜고 끕니다. 화면에 그리지 않는 렌더링 컬링이 아니라 Zone 오브젝트 자체를 켜고 끄는 방식입니다. 지역이 처음 켜질 때 표시점마다 몬스터와 상자를 놓고, 몬스터 종류는 지역마다 정한 비율로 뽑습니다. 어디가 금지구역이고 어디서 탈출할 수 있는지는 RegionRestrictions 한 곳에 물어봅니다. 그 규칙은 팀원이 구현했습니다.",
     problems: [
       { problem: "맵 전체와 몬스터·상자를 켜 둔 상태에서는 같은 게임 씬의 Update CPU가 약 4.75ms였고, 플레이 중 끊김이 있었습니다. 모든 Zone을 계속 켜 두는 방식과 플레이어 위치 기준으로 필요한 지역만 켜는 방식을 비교했습니다.", judgment: "탐험 중의 끊김은 전투·파밍의 재미보다 먼저 체감되고, 플레이어가 닿지 않는 먼 지역의 Update와 메모리는 사양만 잡아먹고 경험에 보태는 것이 없으므로 처리하지 않는 것이 맞다고 판단했습니다.", solution: "현재 지역과 인접 지역만 활성 집합으로 유지하고, 지역이 바뀔 때 이전 집합과의 차이만 HashSet으로 계산해 필요한 Zone만 켜고 끄게 했습니다." },
     ],
-    structure: ["PlayerRegionTracker", "바닥 Raycast", "OnRegionChanged", "RegionGraphSO", "HashSet 차집합", "Zone SetActive"],
-    implementation: "PlayerRegionTracker가 Region 변경 이벤트를 보내면 ZoneController가 RegionGraphSO의 인접 정보를 조회합니다. 현재 활성 집합과 다음 집합의 차이만 계산해 필요한 Zone에만 SetActive를 호출했습니다. 외부 기능은 ZoneController의 SetZoneState·SetZonesState·OnZoneStateChanged로만 지역 상태에 접근합니다.",
+    structure: ["PlayerRegionTracker", "바닥 Raycast", "OnRegionChanged", "ActiveRegionSelector", "HashSet 차집합", "Zone SetActive"],
+    implementation: "PlayerRegionTracker가 Region 변경 이벤트를 보내면 ActiveRegionSelector가 RegionGraphSO의 이웃 정보로 켜 둘 지역을 정합니다. ZoneController는 지금 켜진 집합과 다음 집합의 차이만 계산해 필요한 Zone에만 SetActive를 호출합니다. 금지구역과 탈출할 수 있는 지역은 구역을 켜고 끄는 코드와 떨어진 RegionRestrictions가 답합니다.",
     evidence: "동일 게임 씬 개발 환경(9950X)에서 전체 Zone 활성 상태와 Update CPU를 비교했습니다. 약 4.75ms에서 2.75ms로, 평균 기준 약 42% 줄었습니다. 실제 플레이에서도 전체를 켜 둔 상태보다 끊김이 줄어드는 것을 확인했습니다.",
-    feedback: "지역 인접 그래프(RegionGraph)를 사람이 직접 설정해야 합니다. 맵 데이터에서 인접 관계를 뽑아내거나 검증하는 편집 도구가 있으면 설정 실수를 줄일 수 있습니다. Zone 상태 API는 만들었지만 최종 금지구역은 지역 판정만 공유하고 상태를 따로 관리해, 지역 상태의 원본이 두 곳으로 나뉜 채 데모를 마쳤습니다.",
+    feedback: "지역 인접 그래프(RegionGraph)를 사람이 직접 설정해야 합니다. 맵 데이터에서 인접 관계를 뽑아내거나 검증하는 편집 도구가 있으면 설정 실수를 줄일 수 있습니다.",
   },
   {
     id: "item-container",
     step: "파밍·보관",
-    scope: "인벤토리·창고·장비창·루팅창 이동 규칙(퀵무브·장비 교체 포함), 상자 루팅 테이블, SQLite 저장·세이브 슬롯",
+    scope: "인벤토리·창고·장비창·루팅창 이동 규칙(퀵무브·장비 교체 포함), 상자 루팅 테이블, SQLite 저장",
     heroMedia: "itemContainer",
     title: "들고 나온 전리품이 그대로 남는 저장공간",
     nodeId: "item-container-transaction",
     card: "상자에서 주운 전리품을 루팅창·인벤토리·창고·장비창 사이로 같은 규칙으로 옮기고, 탈출 뒤 정리한 상태 그대로 다음 탐험까지 남기는 저장공간",
     play: "아이템을 칸에 옮겨 담고 저장하면 'DB 저장 완료'가 뜹니다. 씬을 다시 실행해도 같은 아이템이 같은 칸에 그대로 돌아옵니다.",
-    intent: "살아서 탈출하면 전리품이 다음 탐험의 장비와 재료로 남고, 죽으면 입고 있던 장비와 이번에 얻은 아이템을 모두 잃는 것이 이 게임의 긴장감입니다. 그래서 아이템을 화면 속 숫자가 아니라 플레이어가 위험을 감수해 얻은 재산으로 봤습니다.",
+    intent: "살아서 탈출하면 전리품이 다음 탐험의 장비와 재료로 남고, 죽으면 입고 있던 장비와 인벤토리에 든 아이템을 모두 잃는 것이 이 게임의 긴장감입니다. 그래서 아이템을 화면 속 숫자가 아니라 플레이어가 위험을 감수해 얻은 재산으로 봤습니다.",
     design: "창고·장비·루팅을 각각의 UI 기능으로 따로 붙이지 않고, 전리품을 줍고 → 옮기고 → 보관하고 → 다음 실행까지 남기는 하나의 흐름으로 설계했습니다. 어느 저장공간 사이를 오가도 아이템이 복사되거나 사라지지 않아야 하고, 플레이어가 정리한 자리 그대로 남아야 했습니다.",
-    build: "인벤토리·창고·장비창·루팅창을 모두 하나의 공통 규칙(읽기·검증·옮기기·비우기·화면 갱신)으로 다루고, 칸 수나 장비 부위 제한 같은 차이는 저장공간마다 붙인 어댑터가 맡게 했습니다. 이동 요청은 한 곳에서 검증한 뒤 옮기거나 맞바꾸고, 중간 기록에 실패하면 원래 칸으로 되돌립니다. 퀵무브는 열린 창에 맞춰 목적지를 정합니다(루팅창이 열려 있으면 인벤토리와 루팅창 사이, 창고가 열려 있으면 창고, 둘 다 닫혀 있으면 장비 가능한 아이템만 장비창으로). 저장할 때는 비어 있지 않은 칸만 저장 데이터로 바꿔 SQLite 세이브 슬롯에 넣고, 불러올 때 저장공간별로 다시 나눠 채웁니다.",
+    build: "인벤토리·창고·장비창·루팅창을 모두 하나의 공통 규칙(읽기·검증·옮기기·비우기·화면 갱신)으로 다루고, 칸 수나 능력치 반영 같은 차이는 저장공간마다 붙인 어댑터가 맡게 했습니다. 창 종류에 따른 합치기·교환 조건은 UIItemMoveManager가, 장비 부위는 EquipmentSlotRule이 봅니다. 이동 요청은 한 곳에서 검증한 뒤 옮기거나 맞바꾸고, 중간 기록에 실패하면 원래 칸으로 되돌립니다. 퀵무브의 목적지는 QuickMoveDestinationPolicy가 열린 창에 맞춰 정합니다. 인벤토리에서 누르면 소모품은 먼저 사용해 보고, 나머지는 루팅창, 창고 순서로 열린 곳에 보내고, 둘 다 닫혀 있고 장비창이 열려 있으면 장비만 장비창으로 보냅니다. 다른 창에서 누르면 인벤토리로 옵니다. 탐험에서 죽으면 그 순간 인벤토리와 장비창을 비우고 저장합니다. 저장할 때는 비어 있지 않은 칸만 저장 데이터로 바꿔 세이브 번호와 함께 SQLite에 넣고, 불러올 때 저장공간별로 다시 나눠 채웁니다.",
     problems: [
-      { problem: "창고를 추가하려 할 때 인벤토리·장비·루팅 코드가 서로를 직접 참조하고 있었습니다. 퀵무브나 장비 교체를 붙일수록 여러 클래스를 함께 고쳐야 했고, 저장공간마다 이동 규칙이 조금씩 달라졌습니다.", judgment: "전리품은 플레이어의 재산이므로, 어느 저장공간 사이를 오가든 같은 규칙으로 검증돼야 복사·증발 없이 믿고 옮길 수 있다고 판단했습니다. 그래서 저장공간의 종류가 아니라 아이템 이동의 공통 규칙을 먼저 분리했습니다.", solution: "공통 컨테이너 규격(IItemContainer)과 저장공간별 어댑터, 이동을 조율하는 UIItemMoveManager로 나눴습니다. 이후 창고는 UI를 추가하는 것만으로 같은 이동 흐름에 연결됐습니다." },
+      { problem: "창고를 추가하려 할 때 인벤토리·장비·루팅 코드가 서로를 직접 참조하고 있었습니다. 퀵무브나 장비 교체를 붙일수록 여러 클래스를 함께 고쳐야 했고, 저장공간마다 이동 규칙이 조금씩 달라졌습니다.", judgment: "전리품은 플레이어의 재산이므로, 어느 저장공간 사이를 오가든 같은 규칙으로 검증돼야 복사·증발 없이 믿고 옮길 수 있다고 판단했습니다. 그래서 저장공간의 종류가 아니라 아이템 이동의 공통 규칙을 먼저 분리했습니다.", solution: "공통 컨테이너 규격(IItemContainer)과 저장공간별 어댑터, 이동을 조율하는 UIItemMoveManager로 나눴습니다. 이후 창고는 화면과 어댑터를 더하는 것만으로 같은 이동 흐름에 연결됐습니다." },
       { problem: "게임 중에는 2차원 칸 배열이 다루기 편하지만, SQLite에는 어느 세이브 슬롯의 어느 저장공간에 어떤 아이템이 몇 개, 어느 좌표에 있는지가 필요했습니다.", judgment: "탈출 뒤 플레이어가 직접 정리한 상태가 다음 실행에서도 그대로 남아야 전리품이 다음 탐험으로 이어진다고 판단했습니다. 제작 레시피 같은 고정 데이터와 플레이어가 가진 전리품은 따로 저장해야 했습니다.", solution: "게임 중 저장공간을 DB 행과 직접 묶지 않고, 저장 시점에만 비어 있지 않은 칸을 저장 데이터(저장공간 종류·세이브 ID·아이템·수량·좌표)로 바꿔 넣었습니다. 불러올 때는 세이브 ID로 조회해 저장공간별로 복원합니다." },
     ],
     structure: ["UI 이동 요청", "UIItemMoveManager", "IItemContainer", "컨테이너별 Adapter", "검증·이동·스왑", "StorageData", "StorageRepository·SQLite"],
-    implementation: "IItemContainer는 칸 조회·검증·이동의 공통 계약을 제공하고, 인벤토리·창고·장비·루팅 컨테이너는 Adapter로 각 규칙을 적용합니다. UIItemMoveManager는 이동 요청의 검증과 갱신 순서를 조율합니다. 저장은 Storage.ExportToStorageData → SaveManager → StorageRepository 순서로 SQLite에 넣고, GetBySaveId로 복원합니다.",
+    implementation: "IItemContainer는 칸 조회·검증·이동의 공통 계약을 제공하고, 인벤토리·창고·장비·루팅 컨테이너는 Adapter로 각 규칙을 적용합니다. UIItemMoveManager는 이동 요청의 검증과 갱신 순서를 조율하고, 목적지는 QuickMoveDestinationPolicy에, 장비 부위는 EquipmentSlotRule에 묻습니다. 저장은 Storage.ExportToStorageData → SaveManager → StorageRepository 순서로 SQLite에 넣고, GetBySaveId로 복원합니다.",
     evidence: "창고·장비창·인벤토리 사이 이동과 저장 결과를 실행 화면으로 확인했습니다. 저장 전후 아이템 총량을 자동으로 검증하는 장치는 없습니다.",
-    feedback: "루팅창·창고·장비창 사이를 오가는 이동과 퀵무브는 영상으로 남기지 못했습니다. 퀵무브 목적지 우선순위가 아직 UIItemMoveManager 안에 있습니다. 다시 만든다면 목적지 선택을 별도 정책 객체로 나누고, 스택 병합·이동 실패까지 포함한 트랜잭션 경계와 저장 전후 총량 검증을 두겠습니다.",
+    feedback: "루팅창·창고·장비창 사이를 오가는 이동과 퀵무브는 영상으로 남기지 못했습니다. 퀵무브는 장비창을 빼면 빈칸만 찾아, 같은 아이템이 덜 찬 칸이 있어도 먼저 합치지 않습니다. 저장은 기존 행을 지운 뒤 다시 넣으므로, 그 사이에 게임이 꺼지면 저장이 온전하지 않을 수 있습니다. 다시 만든다면 이 두 단계를 하나로 묶고, 저장 전후의 아이템 총량을 비교하는 검사를 두겠습니다.",
   },
   {
     id: "crafting-tree",
@@ -818,248 +1059,41 @@ const cases = [
     play: "목록에서 장비를 고르면 그 장비를 만드는 재료가 최하위까지 트리로 펼쳐지고, 재료마다 보유/필요 수량(예: 0/1)이 붙고, 보유 수량이 모자라면 그 숫자가 빨갛게 표시돼 무엇을 더 구해야 하는지 바로 보입니다.",
     intent: "제작을 운 좋게 얻은 재료를 소비하는 기능이 아니라, '이번에는 무엇을 더 챙겨 나와야 하나'를 정하게 하는 목표로 만들고 싶었습니다. 그래야 탈출해서 가져온 전리품이 다음 탐험의 목표로 이어집니다.",
     design: "상위 장비 하나를 고르면 최하위 재료까지의 관계와 지금 가진 수량을 함께 보여 줍니다. 실제 제작은 고른 장비의 바로 아래 재료 두 개부터 한 단계씩 진행하고, 재료는 인벤토리와 창고를 합쳐 셉니다.",
-    build: "레시피는 결과 아이템과 재료 두 개를 가진 ScriptableObject로 관리합니다. 트리 생성기가 레시피를 재귀로 따라가 최하위 재료까지 완성된 트리를 먼저 만들고, 화면은 완성된 트리만 그립니다. 제작 처리는 인벤토리·창고 수량을 확인해 재료를 차감한 뒤 결과물을 인벤토리에, 자리가 없으면 창고에 넣습니다.",
+    build: "레시피는 결과 아이템과 재료 두 개를 가진 ScriptableObject로 관리합니다. 트리 생성기가 레시피를 재귀로 따라가 최하위 재료까지 완성된 트리를 먼저 만들고, 화면은 완성된 트리만 그립니다. 제작 처리는 인벤토리·창고 수량을 확인해 재료를 차감한 뒤 결과물을 인벤토리에, 자리가 없으면 창고에 넣습니다. 두 곳 모두 자리가 없으면 인벤토리와 창고를 만들기 전으로 되돌려 재료가 그대로 남습니다.",
     problems: [
       { problem: "재료가 여러 단계로 이어져 있어, 재료를 조회하는 동안 화면을 단계별로 붙여 나가면 관계가 덜 완성된 상태가 그대로 보였습니다. 조회하며 단계별로 갱신하는 방식과, 관계를 먼저 완성한 뒤 한 번에 출력하는 방식을 비교했습니다.", judgment: "기다리는 시간보다 정보가 덜 완성된 채 바뀌는 화면이 더 답답하고, 목표 전체를 한 번에 봐야 다음 탐험에서 챙길 재료를 정할 수 있다고 판단했습니다.", solution: "CraftTreeBuilder가 레시피를 재귀 탐색해 완성된 CraftTreeNode를 돌려주고, CraftTreeRenderer는 완성된 결과만 출력하도록 책임을 나눴습니다. 실제 제작은 CraftingService가 따로 맡습니다." },
     ],
-    structure: ["상위 아이템 선택", "CraftRecipe", "CraftTreeBuilder 재귀 탐색", "CraftTreeNode 완성", "CraftTreeRenderer", "CraftingService"],
-    implementation: "CraftTreeBuilder가 레시피와 하위 재료를 재귀적으로 완성한 뒤 CraftTreeNode를 반환하고, CraftTreeRenderer가 완성된 결과만 UI로 변환합니다. CraftingService는 CraftingStorageAdapter로 인벤토리·창고 수량을 합쳐 재료·공간을 검증한 뒤 차감과 지급을 처리합니다.",
+    structure: ["상위 아이템 선택", "CraftRecipe", "CraftTreeBuilder 재귀 탐색", "CraftTreeNode 완성", "CraftTreeLayout 자리 계산", "CraftTreeRenderer", "CraftingService"],
+    implementation: "CraftTreeBuilder가 레시피와 하위 재료를 재귀적으로 완성한 뒤 CraftTreeNode를 반환하고, CraftTreeLayout이 재료마다 놓일 자리를 계산하고, CraftTreeRenderer가 완성된 결과만 UI로 변환합니다. CraftingService는 CraftingStorageAdapter로 인벤토리·창고 수량을 합쳐 재료를 확인하고, 차감과 지급을 한 묶음으로 처리합니다. 둘 중 하나라도 실패하면 복사해 둔 칸으로 되돌립니다.",
     evidence: "상위 장비 선택부터 최하위 재료·보유 수량 표시, 중간 재료 제작까지 실행 화면으로 확인했습니다. 처리 시간은 따로 측정하지 않았습니다.",
-    feedback: "중간 재료를 실제로 만들어 목표 장비까지 올라가는 과정은 영상으로 남기지 못했습니다. 조회할 때마다 트리와 UI를 새로 만듭니다. 결과물을 넣을 공간이 없을 때 재료 차감까지 완전히 되돌리는 처리도 부족해, 레시피가 늘어나면 캐싱과 명시적인 제작 트랜잭션이 필요합니다.",
+    feedback: "중간 재료를 실제로 만들어 목표 장비까지 올라가는 과정은 영상으로 남기지 못했습니다. 조회할 때마다 트리와 UI를 새로 만들어, 레시피가 늘어나면 캐싱이 필요합니다. 만들기에 실패해도 이유가 화면에 나오지 않습니다.",
   },
 ];
 
-// 전체 시스템 지도: 한 판의 순서 축 → 하위 노드 → 상세 → 시스템·클래스·코드 노드.
-// 담당 칸은 구현 기준이다. 전체 플레이 흐름과 시스템 요구사항은 팀장으로서 정리했다.
-const systemMap = {
-  lead: "축을 누르면 하위 구조가, 노드를 누르면 담당과 코드가 열립니다. 전체 플레이 흐름과 요구사항은 팀장으로서 정리했고, 색은 구현 담당입니다.",
-  teamOnlyNote: "구현은 팀원이 했습니다.",
-  chainTitle: "전리품이 이어지는 흐름",
-  mineNote: "같은 축 배치에서 직접 구현한 노드만 남겼습니다. 전투와 금지구역·탈출은 흐름과 통과 기준만 맞추고 구현은 팀원이 맡아 비워 두었습니다.",
-  des: {
-    1: "끊김 없이 이어지는 탐험",
-    2: "QWER 스킬과 기본 공격으로 싸우는 전투",
-    3: "좁혀 오는 지역이 동선을 보스 쪽으로 모은다",
-    4: "위험을 감수해 얻은 전리품은 재산이다",
-    5: "살아 돌아오면 전리품이 다음 탐험의 강함이 된다",
-    6: "다음에 무엇을 챙겨 올지 정하게 하는 목표",
-  },
-  axes: [
-    { id: "explore", title: "탐험", des: [1], nodes: ["zone", "spawn", "zoneApi", "sight"] },
-    { id: "combat", title: "전투", des: [2], nodes: ["character", "monster"] },
-    { id: "loot", title: "파밍", des: [4], nodes: ["lootTable", "itemMove"] },
-    { id: "restricted", title: "금지구역·탈출", des: [3], nodes: ["restrictedZone", "hyperloop"] },
-    { id: "store", title: "탈출 뒤 보관", des: [5], nodes: ["storage", "save"] },
-    { id: "craft", title: "제작", des: [6], nodes: ["craftTree", "crafting"] },
-  ],
-  base: { id: "base", title: "기반", des: [], nodes: ["sceneUi", "dataLoad", "soundPool"] },
-  feedback: { from: "craft", to: "explore", label: "만든 장비로 다음 탐험에 나선다" },
-  nodes: {
-    zone: { title: "지역 기반 Zone 활성화", owner: "mine", by: "본인", does: "현재 지역을 판정하고, 그 지역과 바로 옆 지역만 맵·몬스터·상자를 켜 둔다", code: "ZoneControllers/, Player/Core/PlayerRegionTracker.cs", codeNode: "zone-culling", caseId: "zone-culling" },
-    spawn: { title: "몬스터·상자 스폰 배치", owner: "mine", by: "본인", does: "몬스터·상자 스폰 지점을 SQLite 데이터에서 불러와 배치한다", code: "DataBase/MonsterSpawnPointRepository.cs, DataBase/ItemContainerSpawnPointRepository.cs", caseId: "zone-culling" },
-    hyperloop: { title: "하이퍼루프", owner: "team", by: "팀원", does: "하이퍼루프로 지역을 옮기고, 탈출 가능한 지역에서는 탈출한다", code: "비공개" },
-    sight: { title: "안개·지붕·미니맵", owner: "team", by: "팀원", does: "시야 안개, 건물 지붕 가림, 미니맵", code: "비공개" },
-    character: { title: "캐릭터 스킬·기본 공격·버프", owner: "team", by: "팀원", does: "QWER 스킬과 기본 공격, 버프", code: "비공개" },
-    monster: { title: "몬스터·보스 AI", owner: "team", by: "팀원", does: "몬스터 행동과 체력 구간에 따라 바뀌는 보스 페이즈·패턴", code: "비공개" },
-    restrictedZone: { title: "금지구역", owner: "team", by: "팀원", does: "시간이 지나면 지역이 금지구역이 되고, 들어가면 초읽기가 시작된다", code: "비공개" },
-    zoneApi: { title: "Zone 상태 API", owner: "mine", by: "본인", does: "외부 기능이 Zone 내부를 몰라도 지역 상태를 바꾸고 구독하게 한다 (최종 금지구역은 지역 판정만 공유)", code: "ZoneControllers/ZoneController.cs", codeNode: "zone-state-api", caseId: "zone-culling" },
-    lootTable: { title: "상자 루팅 테이블", owner: "mine", by: "본인", does: "상자 종류별 루팅 테이블에서 내용물을 굴린다", code: "Storage_Scripts/StorageLogic/LootTableSO.cs, LootRuntime.cs", caseId: "item-container" },
-    itemMove: { title: "저장공간 이동 규칙", owner: "mine", by: "본인", does: "루팅창·인벤토리·창고·장비창 사이 이동·교체·퀵무브를 같은 규칙으로 검증한다", code: "Storage_Scripts/StorageLogic/IItemContainer.cs, UIItemMoveManager.cs", codeNode: "item-container-transaction", caseId: "item-container" },
-    storage: { title: "창고·장비창", owner: "mine", by: "본인", does: "탈출 뒤 전리품을 보관하고 장비를 바꿔 낀다", code: "Storage_Scripts/, Equipment/", codeNode: "Storage", caseId: "item-container" },
-    save: { title: "SQLite 저장·세이브 슬롯", owner: "mine", by: "본인", does: "정리한 인벤토리·창고·장비창을 세이브 슬롯에 저장하고 복원한다", code: "Core/SaveManager.cs, DataBase/StorageRepository.cs", codeNode: "storage-persistence", caseId: "item-container" },
-    craftTree: { title: "재귀 제작 트리", owner: "mine", by: "본인", does: "상위 장비에서 최하위 재료까지의 관계와 보유 수량을 펼친다", code: "Craft/CraftTreeBuilder.cs, CraftTreeRenderer.cs", codeNode: "recursive-crafting-tree", caseId: "crafting-tree" },
-    crafting: { title: "제작 처리", owner: "mine", by: "본인", does: "인벤토리·창고 수량으로 재료를 확인·차감하고 결과물을 지급한다", code: "Craft/CraftingService.cs", codeNode: "CraftingService", caseId: "crafting-tree" },
-    sceneUi: { title: "씬 전환·UI 패널", owner: "mine", by: "본인", does: "씬마다 같은 순서로 종료·초기화·진입하고, 패널을 ID로 열고 닫는다", code: "Core/SceneController.cs, Core/NewUIManager.cs", codeNode: "scene-ui-lifecycle" },
-    dataLoad: { title: "데이터 로드", owner: "mine", by: "본인", does: "아이템·스폰·저장 데이터를 SQLite에서 Repository로 읽는다", code: "DataBase/", codeNode: "GameRepositories" },
-    soundPool: { title: "사운드·풀링", owner: "team", by: "팀원", does: "배경음·효과음·음성과 오브젝트 풀", code: "비공개" },
-  },
-  // 내가 맡은 부분 보기에서 그리는 연결(코드로 확인한 것만).
-  chain: [
-    ["zone", "zoneApi", ""],
-    ["zone", "restrictedZone", "현재 지역 판정 공유"],
-    ["lootTable", "itemMove", "상자 내용물이 루팅창으로"],
-    ["itemMove", "storage", ""],
-    ["storage", "save", "비어 있지 않은 칸만 저장"],
-    ["storage", "crafting", "인벤토리·창고 수량 합산"],
-    ["craftTree", "crafting", ""],
-    ["crafting", "storage", "결과물은 인벤토리, 없으면 창고"],
-  ],
-};
-
 // 탐색기 노드의 담당 표시. owner가 없으면 직접 구현이다.
-const codeOwnerTag = {};
+const codeOwnerTag = {
+  both: { tree: "직접 + 팀원", summary: "규칙은 팀원 구현, 한 클래스로 모은 것은 직접" },
+};
 
 const treeGroups = [
   { title: "전체 구조", ids: ["overview"] },
-  { title: "파트 1 · 탐험", ids: ["zone-culling", "zone-state-api", "PlayerRegionTracker", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "ZoneController", "Zone", "ZoneState"] },
-  { title: "파트 2 · 파밍·보관 · 이동 규칙", ids: ["item-container-transaction", "IItemContainer", "UIItemMoveManager", "InventoryContainerAdapter", "StorageContainerAdapter", "TargetInventoryContainerAdapter", "EquipmentAdapter", "Storage", "StorageSlot"] },
-  { title: "파트 2 · 파밍·보관 · 저장", ids: ["storage-persistence", "StorageData", "StorageRepository", "StorageItem", "DBLoader", "GameRepositories"] },
-  { title: "파트 3 · 제작", ids: ["recursive-crafting-tree", "CraftTreeBuilder", "CraftTreeNode", "CraftTreeRenderer", "CraftingService", "CraftingStorageAdapter"] },
+  { title: "파트 1 · 탐험 · 지역 활성화", ids: ["zone-culling", "PlayerRegionTracker", "ZoneController", "ActiveRegionSelector", "RegionGraph", "RegionNodeData", "RegionZoneEntry", "Zone"] },
+  { title: "파트 1 · 탐험 · 금지구역과 탈출", ids: ["zone-state-api", "RegionRestrictions", "ZoneState", "InGameSceneController"] },
+  { title: "파트 2 · 파밍·보관 · 이동 규칙", ids: ["item-container-transaction", "UIItemMoveManager", "QuickMoveDestinationPolicy", "EquipmentSlotRule", "EquipmentStatApplier", "LootAutoPickup", "IItemContainer", "InventoryContainerAdapter", "StorageContainerAdapter", "TargetInventoryContainerAdapter", "EquipmentAdapter", "Storage", "StorageSlot"] },
+  { title: "파트 2 · 파밍·보관 · 저장", ids: ["storage-persistence", "LobbySceneController", "StorageData", "StorageRepository", "StorageItem", "DBLoader", "GameRepositories"] },
+  { title: "파트 3 · 제작", ids: ["recursive-crafting-tree", "CraftTreeBuilder", "CraftTreeNode", "CraftTreeLayout", "CraftTreeRenderer", "CraftingService", "CraftingStorageAdapter"] },
   { title: "그 밖의 코드 · 씬·UI 기반", ids: ["scene-ui-lifecycle", "SceneController", "GameSceneManager", "SceneEnterContext", "NewUIManager", "UIPanel", "UIPanelButton"] },
 ];
-
-const ownerLabel = { mine: "직접 구현", both: "뼈대 직접 + 팀원", team: "팀원 구현" };
-const mapState = { mode: "all", axis: null, node: null };
-
-function mapAxisById(id) {
-  if (id === systemMap.base.id) return systemMap.base;
-  return systemMap.axes.find((axis) => axis.id === id) || null;
-}
-
-function mapDesText(list) {
-  return list.map((n) => systemMap.des[n]).join(" · ");
-}
-
-function mapHash() {
-  const parts = [mapState.axis, mapState.node].filter(Boolean);
-  return mapState.mode === "mine" ? "#map=mine" : parts.length ? `#map=${parts.join("/")}` : "#systems";
-}
-
-function setMapHash() {
-  writeHash(mapHash());
-}
-
-function renderSystemMap() {
-  const root = els.systemMap;
-  const { mode } = mapState;
-  const axis = mapAxisById(mapState.axis);
-  const node = mapState.node ? systemMap.nodes[mapState.node] : null;
-  const crumbs = [`<button type="button" data-map-go="">${escapeHtml(projectName)}</button>`];
-  if (mode === "all" && axis) crumbs.push(node ? `<button type="button" data-map-go="${axis.id}">${escapeHtml(axis.title)}</button>` : `<span>${escapeHtml(axis.title)}</span>`);
-  if (mode === "all" && node) crumbs.push(`<span>${escapeHtml(node.title)}</span>`);
-
-  let body = "";
-  if (mode === "mine") body = renderMapMine();
-  else if (node) body = renderMapNode(node);
-  else if (axis) body = renderMapAxis(axis);
-  else body = renderMapTop();
-
-  root.innerHTML = `
-    <div class="map-head">
-      <div>
-        <h2>한 판의 순서로 본 전체 구조</h2>
-        <p class="map-lead">${escapeHtml(systemMap.lead)}</p>
-      </div>
-      <div class="map-modes" role="group" aria-label="보기 선택">
-        <button type="button" data-map-mode="all" class="${mode === "all" ? "is-active" : ""}">전체 구조</button>
-        <button type="button" data-map-mode="mine" class="${mode === "mine" ? "is-active" : ""}">내가 맡은 부분</button>
-      </div>
-    </div>
-    ${mode === "all" ? `<nav class="map-crumb" aria-label="위치">${crumbs.join('<span aria-hidden="true">›</span>')}</nav>` : ""}
-    ${body}
-    <div class="map-legend">${Object.keys(ownerLabel).filter((owner) => Object.values(systemMap.nodes).some((n) => n.owner === owner)).map((owner) => `<span><i class="is-${owner}"></i>${ownerLabel[owner]}</span>`).join("")}</div>`;
-
-  root.querySelectorAll("[data-map-mode]").forEach((button) => button.addEventListener("click", () => {
-    mapState.mode = button.dataset.mapMode;
-    mapState.axis = null;
-    mapState.node = null;
-    setMapHash();
-    renderSystemMap();
-  }));
-  root.querySelectorAll("[data-map-go]").forEach((button) => button.addEventListener("click", () => {
-    mapState.mode = "all";
-    mapState.axis = button.dataset.mapGo || null;
-    mapState.node = null;
-    setMapHash();
-    renderSystemMap();
-  }));
-  root.querySelectorAll("[data-map-node]").forEach((button) => button.addEventListener("click", () => {
-    const [axisId, nodeId] = button.dataset.mapNode.split("/");
-    mapState.mode = "all";
-    mapState.axis = axisId;
-    mapState.node = nodeId;
-    setMapHash();
-    renderSystemMap();
-  }));
-  root.querySelectorAll("[data-map-code]").forEach((button) => button.addEventListener("click", () => {
-    setAppView("code", { resetNode: false });
-    selectNode(button.dataset.mapCode, { preserveScroll: false });
-  }));
-  root.querySelectorAll("[data-map-case]").forEach((button) => button.addEventListener("click", () => selectCase(button.dataset.mapCase)));
-}
-
-function mapAxisCard(axis, index, onlyMine) {
-  const ids = axis.nodes.filter((id) => !onlyMine || systemMap.nodes[id].owner !== "team");
-  const mineCount = axis.nodes.filter((id) => systemMap.nodes[id].owner !== "team").length;
-  const inner = onlyMine && !ids.length
-    ? `<p>${escapeHtml(systemMap.teamOnlyNote)}</p>`
-    : onlyMine
-    ? `<ul>${ids.map((id) => `<li><button type="button" class="map-chip is-${systemMap.nodes[id].owner}" data-map-node="${axis.id}/${id}">${escapeHtml(systemMap.nodes[id].title)}</button></li>`).join("")}</ul>`
-    : `<p>${escapeHtml(systemMap.des[axis.des[0]])}</p><small>하위 ${axis.nodes.length}개 · 직접 ${mineCount}개</small>`;
-  const tag = onlyMine ? "div" : "button";
-  const attrs = onlyMine ? "" : ` type="button" data-map-go="${axis.id}"`;
-  return `<${tag} class="map-axis"${attrs}>
-      <h3>${escapeHtml(axis.title)}</h3>
-      ${inner}
-    </${tag}>`;
-}
-
-function renderMapTop() {
-  const base = systemMap.base;
-  return `
-    <div class="map-axes">${systemMap.axes.map((axis, i) => mapAxisCard(axis, i, false)).join("")}</div>
-    <p class="map-feedback">↺ ${escapeHtml(mapAxisById(systemMap.feedback.from).title)} → ${escapeHtml(mapAxisById(systemMap.feedback.to).title)} · ${escapeHtml(systemMap.feedback.label)}</p>
-    <div class="map-base">
-      <span>${escapeHtml(base.title)}</span>
-      ${base.nodes.map((id) => `<button type="button" class="map-chip is-${systemMap.nodes[id].owner}" data-map-node="${base.id}/${id}">${escapeHtml(systemMap.nodes[id].title)}</button>`).join("")}
-    </div>`;
-}
-
-function renderMapAxis(axis) {
-  const desLine = axis.des.length ? `<p class="map-des">노린 재미 · ${escapeHtml(mapDesText(axis.des))}</p>` : `<p class="map-des">모든 축을 받치는 뼈대</p>`;
-  return `${desLine}
-    <div class="map-nodes">${axis.nodes.map((id) => {
-      const n = systemMap.nodes[id];
-      return `<button type="button" class="map-node is-${n.owner}" data-map-node="${axis.id}/${id}">
-          <h3>${escapeHtml(n.title)}</h3>
-          <p>${escapeHtml(n.does)}</p>
-          <small>${ownerLabel[n.owner]}</small>
-        </button>`;
-    }).join("")}</div>`;
-}
-
-function renderMapNode(n) {
-  const axis = mapAxisById(mapState.axis);
-  const actions = [
-    n.caseId ? `<button type="button" class="case-cta" data-map-case="${n.caseId}">이 파트 읽기 · 기획부터 결과까지</button>` : "",
-    n.codeNode && nodes[n.codeNode] ? `<button type="button" class="case-open" data-map-code="${n.codeNode}">구조와 코드 보기</button>` : "",
-  ].join("");
-  return `
-    <article class="map-detail is-${n.owner}">
-      <h3>${escapeHtml(n.title)} <small>${ownerLabel[n.owner]}</small></h3>
-      <dl>
-        <dt>하는 일</dt><dd>${escapeHtml(n.does)}</dd>
-        <dt>구현</dt><dd>${escapeHtml(n.by)}</dd>
-        <dt>노린 재미</dt><dd>${axis && axis.des.length ? escapeHtml(mapDesText(axis.des)) : "—"}</dd>
-        <dt>코드</dt><dd><code>${escapeHtml(n.code)}</code></dd>
-      </dl>
-      ${actions ? `<div class="map-actions">${actions}</div>` : ""}
-    </article>`;
-}
-
-function renderMapMine() {
-  const axisOf = (id) => [...systemMap.axes, systemMap.base].find((axis) => axis.nodes.includes(id));
-  const link = (id) => `<button type="button" class="map-chip is-${systemMap.nodes[id].owner}" data-map-node="${axisOf(id).id}/${id}">${escapeHtml(systemMap.nodes[id].title)}</button>`;
-  return `
-    <p class="map-des">${escapeHtml(systemMap.mineNote)}</p>
-    <div class="map-axes is-mine">${systemMap.axes.map((axis, i) => mapAxisCard(axis, i, true)).join("")}</div>
-    <section class="map-chain">
-      <h3>${escapeHtml(systemMap.chainTitle)} · 코드로 확인한 연결</h3>
-      <ol>${systemMap.chain.map(([from, to, note]) => `<li>${link(from)}<span aria-hidden="true">→</span>${link(to)}${note ? `<small>${escapeHtml(note)}</small>` : ""}</li>`).join("")}</ol>
-    </section>
-    <div class="map-base"><span>기반</span>${systemMap.base.nodes.map(link).join("")}</div>`;
-}
-
 
 const expandedTreeGroups = new Set();
 let treeSearchQuery = "";
 
 let currentNodeId = "overview";
 let currentCaseId = null;
-// 보고 있는 화면: "cases"(파트 목록) | "case"(파트 글) | "systems"(부록 지도) | "code"(부록 코드).
+// 보고 있는 화면: "cases"(기획 지도) | "stage"(단계) | "case"(파트 글) | "code"(부록 코드).
 let currentView = "cases";
-// 부록에서 "돌아가기"로 되돌아갈 마지막 파트.
-let lastCaseId = null;
+// 전체 코드에서 되돌아갈 마지막 단계나 파트: { kind: "stage" | "case", id }.
+let lastPlace = null;
 let currentCodeFiles = [];
 let graphScale = 1;
 let graphBaseSize = { width: 760, height: 420 };
@@ -1068,7 +1102,7 @@ const navStack = [];
 const els = {
   layout: document.getElementById("layout"),
   caseHub: document.getElementById("case-hub"),
-  systemMap: document.getElementById("system-map"),
+  stageView: document.getElementById("stage-view"),
   appendixBar: document.getElementById("appendix-bar"),
   caseCards: document.getElementById("case-card-list"),
   caseDetail: document.getElementById("case-detail"),
@@ -1124,7 +1158,7 @@ function casePartLabel(item) {
 function renderCaseCards() {
   els.caseCards.innerHTML = cases.map((item) => `
     <article class="case-card">
-      <p class="case-number">${escapeHtml(casePartLabel(item))}</p>
+      <p class="case-number">${escapeHtml(casePartLabel(item))}<span>${stagesOfCase(item.id).map((stage) => escapeHtml(stageLabel(stage))).join(" · ")}</span></p>
       <h3>${escapeHtml(item.title)}</h3>
       <p>${escapeHtml(item.card)}</p>
       <button type="button" class="case-open" data-case-id="${escapeHtml(item.id)}">파트 읽기 →</button>
@@ -1175,7 +1209,7 @@ function renderCaseDetail(item) {
   const nextCase = cases[cases.indexOf(item) + 1] || null;
   const nextLink = nextCase
     ? `<button type="button" class="case-open" data-case-next="${escapeHtml(nextCase.id)}">다음 파트 · ${escapeHtml(nextCase.step)} →</button>`
-    : `<button type="button" class="case-open" data-case-list>파트 목록으로 →</button>`;
+    : `<button type="button" class="case-open" data-case-list>기획 지도로 →</button>`;
 
   els.caseDetail.hidden = false;
   els.caseDetail.innerHTML = `
@@ -1184,8 +1218,9 @@ function renderCaseDetail(item) {
         <p class="case-number">${escapeHtml(projectName.toUpperCase())} · ${escapeHtml(casePartLabel(item))}</p>
         <h2>${escapeHtml(item.title)}</h2>
         <p class="case-scope"><strong>이 파트에서 직접 만든 것</strong>${escapeHtml(item.scope)}</p>
+        <div class="case-stages"><span>지도에서의 자리</span>${stagesOfCase(item.id).map((stage) => `<button type="button" class="map-chip" data-stage="${stage.id}">${escapeHtml(stageLabel(stage))}</button>`).join("")}</div>
       </div>
-      <button type="button" class="case-back" data-case-list>파트 목록</button>
+      <button type="button" class="case-back" data-case-list>기획 지도로</button>
     </header>
     <div class="case-story-grid">
       <article class="is-wide"><h3>1 기획 — 이렇게 만들면 재밌겠다고 생각했다</h3><p>${escapeHtml(item.intent)}</p><p>${escapeHtml(item.design)}</p></article>
@@ -1211,6 +1246,9 @@ function renderCaseDetail(item) {
 
   els.caseDetail.querySelectorAll("[data-case-list]").forEach((button) => {
     button.addEventListener("click", () => setAppView("cases"));
+  });
+  els.caseDetail.querySelectorAll("[data-stage]").forEach((button) => {
+    button.addEventListener("click", () => openStage(button.dataset.stage));
   });
   const heroButton = els.caseDetail.querySelector("[data-hero-media]");
   if (heroButton) heroButton.addEventListener("click", () => openMedia(heroItem));
@@ -1243,25 +1281,24 @@ function resetScroll() {
 }
 
 function setAppView(view, options = {}) {
-  if (currentCaseId) lastCaseId = currentCaseId;
   currentCaseId = null;
   currentView = view;
   els.layout.classList.remove("case-mode");
-  els.layout.classList.toggle("map-mode", view === "systems");
   renderCaseDetail(null);
   els.caseHub.hidden = view !== "cases";
-  els.systemMap.hidden = view !== "systems";
-  els.layout.hidden = view === "cases";
-  updateAppNavigation(view);
+  els.stageView.hidden = view !== "stage";
+  els.layout.hidden = view !== "code";
+  updateAppNavigation(view === "stage" ? "cases" : view);
   renderAppendixBar();
   renderTree();
-  if (view === "systems") renderSystemMap();
-  // 부록의 전체 코드는 항상 전체 구조에서 시작한다. 지도에서 특정 코드로 갈 때만 resetNode:false.
+  if (view === "cases") renderPlanHome();
+  if (view === "stage") renderStage();
+  // 전체 코드는 항상 전체 구조에서 시작한다. 지도에서 특정 코드로 갈 때만 resetNode:false.
   if (view === "code" && options.resetNode !== false) {
     navStack.length = 0;
     selectNode("overview", { pushHistory: false, preserveScroll: false, preserveCase: true });
   }
-  if (options.updateHash !== false) writeHash(view === "systems" ? mapHash() : `#${view}`);
+  if (options.updateHash !== false) writeHash({ cases: homeHash(), stage: stageHash() }[view] || `#${view}`);
   resetScroll();
 }
 
@@ -1269,13 +1306,12 @@ function selectCase(id, options = {}) {
   const item = getCase(id);
   if (!item) return;
   currentCaseId = item.id;
-  lastCaseId = item.id;
+  lastPlace = { kind: "case", id: item.id };
   currentView = "case";
   els.layout.classList.add("case-mode");
-  els.layout.classList.remove("map-mode");
   els.caseHub.hidden = true;
   els.layout.hidden = false;
-  els.systemMap.hidden = true;
+  els.stageView.hidden = true;
   updateAppNavigation("cases");
   renderCaseDetail(item);
   renderAppendixBar();
@@ -1285,26 +1321,22 @@ function selectCase(id, options = {}) {
   selectNode(item.nodeId, { pushHistory: false, preserveScroll: false, preserveCase: true });
 }
 
-// 부록 화면 맨 위 막대: 지금 위치와, 읽던 파트로 돌아가는 길.
+// 전체 코드 화면 맨 위 막대: 지금 위치와, 보던 단계나 파트로 돌아가는 길.
 function renderAppendixBar() {
-  const labels = { systems: "전체 시스템 지도", code: "전체 코드" };
-  const label = labels[currentView];
-  els.appendixBar.hidden = !label;
-  if (!label) {
+  els.appendixBar.hidden = currentView !== "code";
+  if (els.appendixBar.hidden) {
     els.appendixBar.innerHTML = "";
     return;
   }
-  const other = currentView === "systems" ? "code" : "systems";
-  const back = getCase(lastCaseId);
+  const stage = lastPlace && lastPlace.kind === "stage" ? planStage(lastPlace.id) : null;
+  const story = lastPlace && lastPlace.kind === "case" ? getCase(lastPlace.id) : null;
+  const label = stage ? stageLabel(stage) : story ? casePartLabel(story) : "기획 지도";
   els.appendixBar.innerHTML = `
-    <div class="appendix-where"><span>부록</span><strong>${label}</strong></div>
-    <div class="appendix-actions">
-      <button type="button" class="text-link-button" data-appendix-other>${labels[other]} →</button>
-      <button type="button" class="appendix-back" data-appendix-back>${back ? `← ${escapeHtml(casePartLabel(back))}` : "← 내가 맡은 파트"}</button>
-    </div>`;
-  els.appendixBar.querySelector("[data-appendix-other]").addEventListener("click", () => setAppView(other));
-  els.appendixBar.querySelector("[data-appendix-back]").addEventListener("click", () => {
-    if (back) selectCase(back.id);
+    <div class="appendix-where"><span>부록</span><strong>전체 코드</strong></div>
+    <button type="button" class="appendix-back">← ${escapeHtml(label)}</button>`;
+  els.appendixBar.querySelector("button").addEventListener("click", () => {
+    if (stage) openStage(stage.id, planState.part);
+    else if (story) selectCase(story.id);
     else setAppView("cases");
   });
 }
@@ -1334,14 +1366,14 @@ function renderTree() {
     if (counts) visibleItemCount += 1;
   };
 
-  // 위: 내가 맡은 파트(게임 흐름 순서). 아래: 부록. 전체 코드 트리는 부록 화면에서만 펼친다.
-  addHeading("내가 맡은 파트");
+  // 위: 기획 지도와 직접 만든 파트. 아래: 부록. 전체 코드 트리는 부록 화면에서만 펼친다.
+  addItem("← 기획 지도", () => setAppView("cases"), false, false);
+  addHeading("직접 만든 파트");
   cases
     .filter((item) => !query || `${item.step} ${item.title}`.toLocaleLowerCase("ko-KR").includes(query))
     .forEach((item) => addItem(casePartLabel(item), () => selectCase(item.id), item.id === currentCaseId));
 
   addHeading("부록");
-  addItem("전체 시스템 지도", () => setAppView("systems"), currentView === "systems", false);
   if (currentView !== "code") {
     addItem("전체 코드", () => setAppView("code"), false, false);
     finishTree();
@@ -1416,7 +1448,6 @@ async function selectNode(id, options = {}) {
   if (!node) return;
   if (!options.preserveCase) {
     const leavingCase = Boolean(currentCaseId);
-    if (leavingCase) lastCaseId = currentCaseId;
     currentCaseId = null;
     els.layout.classList.remove("case-mode");
     renderCaseDetail(null);
@@ -1694,7 +1725,7 @@ function highlight(line) {
   if (/^\s*\/\//.test(line)) return `<span class="com">${escaped}</span>`;
   escaped = escaped.replace(/"([^"\\]|\\.)*"/g, (match) => `<span class="str">${match}</span>`);
   escaped = escaped.replace(/\b(public|private|protected|internal|static|readonly|override|virtual|sealed|class|struct|interface|enum|void|bool|int|float|string|var|return|if|else|for|foreach|while|switch|case|break|continue|new|using|namespace|async|await|ref|out|in)\b/g, '<span class="kw">$1</span>');
-  escaped = escaped.replace(/\b(Vector2|Vector3|Quaternion|Transform|GameObject|NetworkObject|NetworkBehaviour|NetworkRunner|PlayerRef|List|Dictionary|HashSet)\b/g, '<span class="type">$1</span>');
+  escaped = escaped.replace(/\b(Vector2|Vector3|Quaternion|Transform|GameObject|List|Dictionary|HashSet)\b/g, '<span class="type">$1</span>');
   return escaped;
 }
 
@@ -1799,7 +1830,7 @@ document.getElementById("nav-back").addEventListener("click", () => {
 
 document.getElementById("theme-toggle").addEventListener("click", () => {
   const enabled = document.body.classList.toggle("dark-theme");
-  document.getElementById("theme-toggle").textContent = enabled ? "White" : "Black";
+  document.getElementById("theme-toggle").textContent = enabled ? "밝게" : "어둡게";
 });
 
 document.getElementById("modal-close").addEventListener("click", () => document.getElementById("media-modal").close());
@@ -1871,23 +1902,17 @@ function openInitialView() {
     selectCase(caseMatch[1], { updateHash: false });
     return;
   }
-  const mapMatch = hash.match(/^#map=(.+)$/);
-  if (hash === "#systems" || mapMatch) {
-    const [first, second] = mapMatch ? mapMatch[1].split("/") : [];
-    mapState.mode = first === "mine" ? "mine" : "all";
-    mapState.axis = first && first !== "mine" && mapAxisById(first) ? first : null;
-    mapState.node = mapState.axis && second && systemMap.nodes[second] ? second : null;
-    setAppView("systems", { updateHash: false });
-    return;
-  }
+  if (openPlanHash(hash)) return;
   if (hash === "#code") {
     setAppView(hash.slice(1), { updateHash: false });
     return;
   }
+  planState.onlyMine = false;
   setAppView("cases", { updateHash: false });
 }
 
 renderCaseCards();
+putMedia(document.getElementById("hub-media"), evidence.zoneCulling);
 renderTree();
 if (window.location.hash.startsWith("#case=")) openInitialView();
 else selectNode("overview", { pushHistory: false, preserveScroll: false, preserveCase: true }).then(openInitialView);

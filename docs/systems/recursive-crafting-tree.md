@@ -1,40 +1,46 @@
-# 전체 목표를 먼저 보여 주는 제작 트리
+# 제작 트리
 
-## 제작은 재료를 빼는 버튼 이상이어야 했습니다
+만들고 싶은 장비를 고르면 가장 아래 재료까지 한 화면에 펼쳐집니다. 재료마다 가진 수량과 필요한 수량이 붙어, 다음 탐험에서 무엇을 챙겨 올지 바로 정할 수 있습니다.
 
-이 게임에서 제작은 탐험에서 얻은 재료를 조합해 다음 탐험의 생존력을 높이는 과정입니다. 상위 장비를 목표로 삼았을 때 플레이어가 알고 싶은 것은 지금 바로 만들 수 있는지뿐 아니라, 이미 가진 재료와 앞으로 무엇을 파밍해야 하는지입니다.
+## 트리를 완성한 뒤에 그립니다
 
-그래서 이터널 리턴처럼 상위 아이템 하나를 선택해도 최하위 재료까지 관계를 살펴볼 수 있게 했습니다. 재료는 다시 제작 아이템일 수 있으므로, 화면이 아니라 데이터부터 재귀적으로 완성해야 했습니다.
-
-## 먼저 트리를 만들고, 그 다음에 화면을 그렸습니다
-
-조회 과정에서 노드를 하나씩 화면에 붙이는 대신, `CraftTreeBuilder`가 ScriptableObject 레시피를 따라 전체 `CraftTreeNode`를 먼저 만들고 `CraftTreeRenderer`가 완성된 결과를 출력하도록 나눴습니다. 정보가 완성되기 전에 화면이 조금씩 바뀌는 것보다, 목표와 재료 관계를 한 번에 보여주는 편이 제작 계획을 세우기 더 자연스럽다고 생각했습니다.
+재료가 다시 만들어야 하는 아이템일 수 있어, 몇 단계까지 내려가야 할지 미리 알 수 없습니다. 찾으면서 그리면 덜 완성된 트리가 보입니다. 그래서 데이터를 끝까지 완성한 뒤 한 번에 그립니다.
 
 ```mermaid
 flowchart TD
-    Select[상위 아이템 선택] --> Lookup[CraftRecipeDatabase 조회]
-    Lookup --> Build[CraftTreeBuilder가 재료 A/B 재귀 탐색]
-    Build --> Tree[최하위 재료까지 포함한 CraftTreeNode]
-    Tree --> Render[CraftTreeRenderer가 보유 수량과 함께 출력]
+    Select[장비 고르기] --> Builder[CraftTreeBuilder]
+    Recipes[CraftRecipeDatabase] -->|재료 두 가지| Builder
+    Builder -->|완성된 트리| Node[CraftTreeNode]
+    Node --> Layout[CraftTreeLayout]
+    Layout -->|재료마다 놓일 자리| Renderer[CraftTreeRenderer]
+    Node -->|만들 장비| Service[CraftingService]
+    Service --> Adapter[CraftingStorageAdapter]
+    Adapter --> Storage[인벤토리와 창고]
 ```
 
-레시피는 결과물과 재료 A/B 두 개를 가진 `CraftRecipe` ScriptableObject로 관리합니다. `CraftRecipeDatabase`는 결과 아이템 ID를 키로 레시피를 찾고, `CraftTreeBuilder`는 현재 탐색 경로를 `visited`로 관리해 순환 레시피가 있어도 무한 재귀에 빠지지 않게 했습니다.
+- `CraftTreeBuilder`는 레시피를 따라 내려가며 재료 두 가지를 붙입니다. 지나온 길에 같은 아이템이 또 나오면 멈추므로, 레시피가 돌고 돌아도 끝납니다.
+- `CraftTreeLayout`은 재료마다 놓일 자리를 계산합니다. 아래 재료가 많은 쪽에 폭을 더 주어 칸이 겹치지 않게 합니다.
+- `CraftTreeRenderer`는 받은 트리와 자리대로 칸과 연결선을 그립니다.
 
-## 화면에서 보는 전체 경로와 실제 제작은 구분했습니다
+## 만들기는 한 단계씩, 실패하면 처음으로
 
-트리 화면은 최하위 재료까지 보여주지만, 제작 버튼을 누르면 선택한 아이템의 직접 재료 두 개부터 확인하고 차감합니다. 즉 플레이어는 전체 목표를 미리 확인한 뒤, 필요한 중간 재료를 단계적으로 만들어 올라갑니다.
+트리는 가장 아래 재료까지 보여 주지만, 만들기는 고른 장비의 바로 아래 재료 두 가지만 씁니다. 플레이어는 중간 재료부터 하나씩 만들어 올라갑니다.
 
-`CraftingService`는 인벤토리와 창고의 보유 수량을 합산해 제작 가능 여부를 확인하고, 재료를 인벤토리부터 차감한 뒤 부족분을 창고에서 차감합니다. 결과물은 인벤토리에 넣고, 공간이 없으면 창고에 추가합니다. 장비창은 제작 재료의 조회·차감 대상에 포함하지 않았습니다.
+재료는 인벤토리와 창고를 합쳐 세고, 인벤토리에서 먼저 뺍니다. 결과는 인벤토리에 넣고, 자리가 없으면 창고에 넣습니다. 장비창에 낀 장비는 재료로 쓰지 않습니다.
 
-## 코드에서 확인할 수 있는 지점
+`CraftingStorageAdapter.TryChange`는 두 곳의 칸을 복사해 둔 뒤 재료를 빼고 결과를 넣습니다. 도중에 하나라도 실패하면 복사해 둔 대로 되돌립니다. 결과를 넣을 자리가 없어도 재료는 그대로 남습니다.
 
-- `CraftRecipe`, `CraftRecipeDatabase`: ScriptableObject 기반 레시피와 결과 아이템 ID 조회
-- `CraftTreeBuilder`: 재료 관계를 재귀로 구성하고 순환을 방지
-- `CraftTreeRenderer`: 완성된 트리를 UI 노드와 연결선으로 출력
-- `CraftingService`: 직접 재료 확인, 차감, 결과 지급
-- `CraftingStorageAdapter`: 인벤토리·창고 사이의 보유 수량과 차감 흐름 제공
-- `CraftingWorkbenchUI`: 아이템 선택 → 트리 출력 → 제작 → UI 갱신 연결
+## 남은 한계
 
-## 남은 고민
+- 장비를 고를 때마다 트리와 화면 칸을 새로 만듭니다.
+- 만들기에 실패한 이유가 화면에 나오지 않습니다.
+- 잘못 이어진 레시피를 편집 단계에서 찾아 주는 검사가 없습니다.
 
-현재 트리와 UI 노드는 조회할 때마다 새로 만듭니다. 제작 데이터가 커진다면 트리 캐싱이나 UI 재사용을 검토할 수 있습니다. 또한 결과물을 넣을 공간이 없는 경우, 이미 차감한 재료까지 완전히 되돌리는 제작 트랜잭션은 보강이 필요합니다.
+## 코드
+
+- [CraftRecipe](../../src/Assets/00_Scripts/Crafting/Recipes/CraftRecipe.cs), [CraftRecipeDatabase](../../src/Assets/00_Scripts/Crafting/Recipes/CraftRecipeDatabase.cs): 장비마다 필요한 재료 두 가지
+- [CraftTreeBuilder](../../src/Assets/00_Scripts/Crafting/Tree/CraftTreeBuilder.cs): 트리 만들기
+- [CraftTreeLayout](../../src/Assets/00_Scripts/Crafting/Tree/CraftTreeLayout.cs): 자리 계산
+- [CraftTreeRenderer](../../src/Assets/00_Scripts/Crafting/Tree/CraftTreeRenderer.cs): 그리기
+- [CraftingService](../../src/Assets/00_Scripts/Crafting/Process/CraftingService.cs), [CraftingStorageAdapter](../../src/Assets/00_Scripts/Crafting/Process/CraftingStorageAdapter.cs): 재료 확인, 만들기, 되돌리기
+- [CraftingWorkbenchUI](../../src/Assets/00_Scripts/Crafting/Workbench/CraftingWorkbenchUI.cs): 고르기, 트리, 만들기를 잇는 제작대 화면

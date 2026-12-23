@@ -1,53 +1,70 @@
-# 아이템 이동을 다시 설계한 이유
+# 아이템 이동 규칙
 
-## 이 기능은 창고 하나에서 시작했습니다
+상자에서 주운 전리품은 플레이어가 위험을 감수하고 얻은 재산입니다. 어느 창에서 어느 창으로 옮기든 아이템이 늘거나 사라지지 않아야 합니다. 그래서 아래 네 창의 클릭 이동, 끌어 놓기, 자동 줍기는 모두 `UIItemMoveManager` 한곳을 지납니다.
 
-이 게임에서 아이템은 탐험 중 얻은 전리품이자 다음 출발을 준비하는 자산입니다. 그래서 창고를 넣으려 했지만, 기존 인벤토리·장비·루팅 코드는 서로의 구체 클래스를 직접 참조하고 있었습니다. 창고 하나를 더하려면 화면마다 이동 규칙을 새로 붙여야 했고, 퀵무브·장착·교체를 추가할수록 수정할 곳이 늘어났습니다.
+## 네 창을 같은 방법으로 다룹니다
 
-저는 저장공간의 모양이 아니라 “한 슬롯에서 아이템을 읽어 다른 슬롯으로 옮긴다”는 공통 흐름을 먼저 정리하기로 했습니다.
+상자, 인벤토리, 창고, 장비창은 모두 `IItemContainer`라는 약속을 지킵니다. 칸을 읽고, 적고, 비우고, 화면을 다시 그리는 방법이 같습니다. 창 종류에 따라 달라지는 합치기와 교환 조건은 `UIItemMoveManager`가 확인하고, 장비 부위는 `EquipmentSlotRule`에 묻습니다.
 
-```text
-기존: 컨테이너마다 상대 컨테이너를 직접 참조
-문제: 새 공간과 이동 규칙이 늘 때마다 수정 범위 확대
-판단: 공통 이동 규격과 컨테이너별 제약을 분리
-```
+창마다 다른 점은 각 창의 어댑터가 압니다.
 
-## 공통 규칙과 각 공간의 차이
-
-`IItemContainer`에는 좌표 검증, 비어 있음 확인, 아이템/수량 조회, 슬롯 설정·비우기, 클릭·드롭, UI 갱신을 담았습니다. 인벤토리·루팅·창고·장비창은 모두 이 규격으로 이동 요청을 주고받습니다.
-
-다만 네 공간을 완전히 같은 것으로 취급하지는 않았습니다. 창고는 7×10, 인벤토리는 5×2, 장비창은 5×1이고, 장비창에는 투구·액세서리·갑옷·무기·신발처럼 지정된 부위에 맞는 아이템만 들어갈 수 있습니다. 이 차이는 각 Adapter가 검증하도록 두고, `UIItemMoveManager`는 어떤 구체 UI인지 모른 채 공통 이동 흐름만 처리하게 했습니다.
+| 창 | 크기 | 특별한 조건 |
+| --- | --- | --- |
+| 인벤토리 | 5×2 | 소비 아이템을 클릭하면 옮기기 전에 먼저 사용합니다 |
+| 창고 | 7×10 | 없음 |
+| 상자 | 4×3 | 열어 두면 아이템이 한 칸씩 인벤토리로 들어옵니다 |
+| 장비창 | 5×1 | 부위가 맞는 장비를 한 칸에 하나만 받습니다 |
 
 ```mermaid
-flowchart LR
-    Click[클릭 또는 드래그] --> Manager[UIItemMoveManager]
-    Manager --> Check[좌표·빈 슬롯·장비 부위 검증]
-    Check --> Adapter[각 Container Adapter]
-    Adapter --> Commit[이동 / 교체 / 수동 병합]
-    Commit --> Refresh[관련 UI 갱신]
+flowchart TD
+    Input[클릭·드래그] --> Move[UIItemMoveManager]
+    Pickup[LootAutoPickup] --> Move
+    Move -->|어디로 보낼까| Policy[QuickMoveDestinationPolicy]
+    Move -->|낄 수 있을까| Rule[EquipmentSlotRule]
+    Move -->|칸 확인·기록| Container[IItemContainer]
+    Container --> Adapters[창마다 다른 어댑터]
+    Adapters --> Storage[Storage]
 ```
 
-## 퀵무브에 넣은 플레이 규칙
+## 옮기는 순서
 
-우클릭은 단순히 빈칸을 찾는 기능이 아니라, 플레이 상황을 읽고 목적지를 정하는 동작이어야 했습니다.
+1. 두 칸이 있는 칸인지, 출발한 칸에 아이템이 있는지 확인합니다.
+2. 도착한 칸이 비어 있으면 옮깁니다. 같은 아이템이면 한 칸의 최대 수량까지 합칩니다.
+3. 다른 아이템이 있으면 맞바꿉니다. 다른 창끼리 맞바꾸기는 인벤토리와 장비창 사이에서만 됩니다.
+4. 한쪽만 적히고 다른 쪽이 실패하면 먼저 적은 칸을 되돌립니다.
+5. 두 화면을 다시 그립니다.
 
-- 루팅창·창고·장비창에서 클릭한 아이템은 인벤토리로 보냅니다.
-- 인벤토리에서 클릭하면, 열려 있는 루팅창이 있으면 루팅창을 가장 먼저 선택합니다.
-- 루팅창이 닫혀 있고 창고가 열려 있으면 창고를 선택합니다.
-- 둘 다 닫혀 있고 장비 가능한 아이템이면 부위에 맞는 장비 슬롯을 찾아 장착하거나 기존 장비와 교체합니다.
-- 소비 아이템은 인벤토리에서 클릭했을 때 이동보다 사용을 먼저 시도합니다.
+## 한 번 클릭하면 어디로 가나
 
-이동 전에는 출발지·도착지 좌표, 빈 슬롯 여부, 장비 부위, 교체 가능 여부를 먼저 확인합니다. 실제 이동 중 출발지 비우기나 교환의 두 번째 기록이 실패하면, 이미 바뀐 목적지 슬롯을 되돌립니다.
+플레이어가 열어 둔 창을 보고 목적지를 정합니다. 이 순서는 `QuickMoveDestinationPolicy`에만 있습니다.
 
-## 코드에서 확인할 수 있는 지점
+- 상자, 창고, 장비창에서 클릭하면 인벤토리로 옵니다.
+- 인벤토리에서 소모품을 클릭하면 먼저 사용해 봅니다. 체력이 가득 차 쓰지 않았거나 다른 아이템이면 상자 창, 창고 순서로 열린 곳에 보냅니다.
+- 둘 다 닫혀 있고 장비창이 열려 있으면, 장비일 때만 장비창으로 보냅니다. 이미 낀 장비가 있으면 맞바꿉니다.
 
-- `IItemContainer`: 모든 저장공간이 지키는 슬롯 조작 계약
-- `InventoryContainerAdapter`, `StorageContainerAdapter`, `TargetInventoryContainerAdapter`: 화면과 `Storage` 모델을 공통 규격으로 연결
-- `EquipmentAdapter`: 장비 부위 검증과 장비 스탯 반영
-- `UIItemMoveManager.CanMove`: 이동 전 검증
-- `UIItemMoveManager.TryMove`: 이동·교체·수동 스택 병합과 롤백
-- `UIItemMoveManager.TryAutoMove`: 열린 UI와 아이템 타입에 따른 퀵무브 목적지 결정
+## 장비 부위와 능력치
 
-## 남은 고민
+`EquipmentSlotRule`이 투구, 액세서리, 갑옷, 무기, 신발 순서로 칸 번호를 정합니다. 끌어 놓기와 클릭이 같은 답을 쓰므로, 투구는 어떻게 옮겨도 투구 칸에만 들어갑니다. 장비를 끼고 벗으면 `EquipmentStatApplier`가 벗은 장비의 능력치를 빼고 새 장비의 능력치를 더합니다.
 
-현재 퀵무브는 빈 슬롯을 찾아 이동하는 데 집중합니다. 수동 이동은 같은 아이템의 미완성 스택을 합칠 수 있지만, 퀵무브가 먼저 병합 가능한 스택을 찾지는 않습니다. 또 목적지 우선순위가 `UIItemMoveManager` 안에 모여 있습니다. 데모는 이 상태에서 멈췄고, 이동 정책 분리와 병합·결과 아이템 추가까지 포함한 트랜잭션 경계는 남은 한계입니다.
+## 상자에서 자동으로 줍기
+
+상자를 열면 1초 뒤부터 0.2초마다 한 칸씩 인벤토리로 들어옵니다. 한 번에 그 칸의 묶음 전체나 합칠 수 있는 만큼을 옮깁니다. 추출할 수 있는 아이템만 줍습니다. 창을 닫거나 인벤토리에 자리가 없으면 멈춥니다. `LootAutoPickup`은 줍는 시점과 주울 칸, 받을 칸을 고르고, 옮기기는 손으로 옮길 때와 같은 규칙을 씁니다.
+
+## 씬이 바뀔 때
+
+창이 씬과 함께 사라지면 `ReleaseContainer`가 그 창의 저장공간을 등록에서 뺍니다. 없는 창으로 아이템을 보내는 일을 막습니다.
+
+## 남은 한계
+
+- 클릭으로 옮길 때는 장비창을 빼면 빈칸만 찾습니다. 같은 아이템이 덜 찬 칸이 있어도 먼저 합치지 않습니다.
+- 보낼 곳이 가득 차면 다음 후보를 찾지 않고 그대로 둡니다.
+- 옮기기 전후의 전체 수량을 자동으로 비교하는 검사가 없습니다.
+
+## 코드
+
+- [UIItemMoveManager](../../src/Assets/00_Scripts/Items/Containers/UIItemMoveManager.cs): `CanMove`가 확인하고, `TryMove`가 옮기고 되돌리며, `TryAutoMove`가 클릭을 처리합니다
+- [IItemContainer](../../src/Assets/00_Scripts/Items/Containers/IItemContainer.cs): 네 창이 지키는 약속
+- [QuickMoveDestinationPolicy](../../src/Assets/00_Scripts/Items/Containers/QuickMoveDestinationPolicy.cs): 클릭했을 때의 목적지
+- [EquipmentSlotRule](../../src/Assets/00_Scripts/Items/Containers/EquipmentSlotRule.cs): 부위와 칸의 짝
+- [EquipmentStatApplier](../../src/Assets/00_Scripts/Items/Containers/EquipmentStatApplier.cs): 끼고 벗은 장비의 능력치
+- [LootAutoPickup](../../src/Assets/00_Scripts/Items/Loot/LootAutoPickup.cs): 상자에서 자동으로 줍기

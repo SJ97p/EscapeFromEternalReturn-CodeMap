@@ -1,62 +1,47 @@
 # Storage
 
-## Role
+인벤토리, 창고, 장비창, 상자가 똑같이 쓰는 칸 묶음입니다.
 
-Inventory, Storage, Equipment, Loot이 공유하는 런타임 슬롯 데이터 모델입니다.
+칸에 무엇이 몇 개 있는지만 압니다. 어느 화면에 그려지는지는 모릅니다. 크기는 창고 7×10, 인벤토리 5×2, 장비창 5×1, 상자 4×3입니다.
 
-## Class Diagram
+## 구조
 
 ```mermaid
 classDiagram
     class Storage {
-        +int Width
-        +int Height
         -StorageSlot[,] slots
-        +StorageSlot[,] Slots
-        +Storage(int width, int height)
-        -void InitializeSlots()
-        +void LoadFromDB(List~StorageData~ rows)
-        +bool IsValidPosition(int x, int y)
-        +StorageSlot GetSlot(int x, int y)
-        +void Swap(int fromX, int fromY, int toX, int toY)
-        +void SetItem(int x, int y, int itemId, int amount)
-        +void ClearSlot(int x, int y)
-        +int GetItemCount(int itemId)
-        +bool HasItem(int itemId, int amount)
-        +int RemoveItemUpTo(int itemId, int amount)
-        +bool RemoveItem(int itemId, int amount)
-        +bool AddItem(int itemId, int amount)
-        +List~StorageData~ ExportToStorageData(StorageType storageType, int saveId)
+        +LoadFromDB(rows)
+        +GetSlot(x, y) StorageSlot
+        +SetItem(x, y, itemId, amount)
+        +ClearSlot(x, y)
+        +ClearAll()
+        +CaptureItems()
+        +RestoreItems(items)
+        +AddItem(itemId, amount) bool
+        +ExportToStorageData(storageType, saveId) List~StorageData~
     }
-
-    class StorageSlot {
-        +int X
-        +int Y
-        +int ItemId
-        +int Amount
-        +bool IsEmpty
-        +void SetItem(int itemId, int amount)
-        +void Clear()
-    }
-
-    class StorageData {
-        +int SaveId
-        +StorageType StorageType
-        +int ItemId
-        +int Quantity
-        +int X
-        +int Y
-    }
-
     Storage *-- StorageSlot
-    Storage --> StorageData : export
+    Storage --> StorageData
 ```
 
-## Design Point
+## 주요 구성
 
-런타임에서는 2D 슬롯 배열로 빠르게 접근하고, 저장 시점에는 비어있지 않은 슬롯만 `StorageData`로 변환합니다.
+- `slots`: 가로와 세로 자리로 찾는 칸들입니다.
+- `LoadFromDB`: 칸을 모두 비운 뒤, 저장된 자리와 수량대로 채웁니다.
+- `GetSlot`: 그 자리의 칸을 찾아 줍니다.
+- `SetItem`: 칸에 아이템과 수량을 적습니다.
+- `ClearSlot`: 칸 하나를 비웁니다.
+- `ClearAll`: 모든 칸을 비웁니다. 탐험에서 죽었을 때 인벤토리와 장비창에 씁니다.
+- `CaptureItems`: 모든 칸의 아이템과 수량을 복사해 둡니다.
+- `RestoreItems`: 복사해 둔 내용대로 모든 칸을 되돌립니다.
+- `AddItem`: 같은 아이템이 덜 찬 칸부터 채우고, 남으면 빈칸에 넣습니다.
+- `ExportToStorageData`: 채워진 칸만 저장용 데이터로 바꿉니다.
 
-## Source
+## 코드
 
-- [Storage.cs](../../src/Assets/00_Scripts/Storage_Scripts/StorageLogic/Storage.cs)
+- [Storage.cs](../../src/Assets/00_Scripts/Items/Storage/Storage.cs)
 
+## 관련 문서
+
+- [저장과 불러오기](../systems/storage-persistence.md)
+- [아이템 이동 규칙](../systems/item-container-transaction.md)

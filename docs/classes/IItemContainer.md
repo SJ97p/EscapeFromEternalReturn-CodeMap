@@ -1,10 +1,10 @@
 # IItemContainer
 
-## Role
+인벤토리, 창고, 상자, 장비창을 같은 방법으로 다루기 위한 약속입니다.
 
-Inventory, Storage, Equipment, Loot UI를 같은 아이템 이동 시스템에 연결하기 위한 공통 컨테이너 인터페이스입니다.
+저장공간이 늘어도 칸을 옮기고 되돌리는 코드는 그대로 쓰고, 그 창만의 합치기·교환 조건은 `UIItemMoveManager`에 더합니다.
 
-## Class Diagram
+## 구조
 
 ```mermaid
 classDiagram
@@ -13,34 +13,43 @@ classDiagram
         +ItemContainerType ContainerType
         +int Width
         +int Height
-        +bool IsValidSlot(int x, int y)
-        +bool IsEmpty(int x, int y)
-        +int GetItemId(int x, int y)
-        +int GetAmount(int x, int y)
-        +bool SetSlot(int x, int y, int itemId, int amount)
-        +bool ClearSlot(int x, int y)
-        +bool CanDrop(UIDragPayload payload, int toX, int toY)
-        +bool HandleDrop(UIDragPayload payload, int toX, int toY)
-        +bool HandleClick(int x, int y)
-        +void RefreshUI()
+        +IsValidSlot(x, y) bool
+        +IsEmpty(x, y) bool
+        +GetItemId(x, y) int
+        +GetAmount(x, y) int
+        +SetSlot(x, y, itemId, amount) bool
+        +ClearSlot(x, y) bool
+        +CanDrop(payload, toX, toY) bool
+        +HandleDrop(payload, toX, toY) bool
+        +HandleClick(x, y) bool
+        +RefreshUI()
     }
-
-    class InventoryContainerAdapter
-    class StorageContainerAdapter
-    class TargetInventoryContainerAdapter
-    class EquipmentAdapter
-
     IItemContainer <|.. InventoryContainerAdapter
     IItemContainer <|.. StorageContainerAdapter
     IItemContainer <|.. TargetInventoryContainerAdapter
     IItemContainer <|.. EquipmentAdapter
 ```
 
-## Design Point
+## 주요 구성
 
-각 UI 창의 내부 구조는 다르지만, 이동 시스템은 `IItemContainer`만 보고 슬롯 조회, 검증, 설정, UI 갱신을 처리합니다. 이 구조가 Adapter Pattern의 핵심입니다.
+- `ContainerType`: 인벤토리인지, 창고인지 같은 저장공간의 종류입니다.
+- `Width`: 가로 칸 수입니다.
+- `Height`: 세로 칸 수입니다.
+- `IsValidSlot`: 있는 칸인지 확인합니다.
+- `IsEmpty`: 빈칸인지 확인합니다.
+- `GetItemId`: 칸에 든 아이템의 ID를 읽습니다.
+- `GetAmount`: 칸에 든 아이템의 수량을 읽습니다.
+- `SetSlot`: 칸에 아이템과 수량을 적습니다. 받을 수 없으면 거짓을 돌려줍니다.
+- `ClearSlot`: 칸을 비웁니다.
+- `CanDrop`: 끌고 온 아이템을 그 칸에 놓을 수 있는지 확인합니다.
+- `HandleDrop`: 끌고 온 아이템을 놓습니다.
+- `HandleClick`: 칸을 클릭했을 때 할 일을 정합니다.
+- `RefreshUI`: 바뀐 칸을 화면에 다시 그립니다.
 
-## Source
+## 코드
 
-- [IItemContainer.cs](../../src/Assets/00_Scripts/Storage_Scripts/StorageLogic/IItemContainer.cs)
+- [IItemContainer.cs](../../src/Assets/00_Scripts/Items/Containers/IItemContainer.cs)
 
+## 관련 문서
+
+- [아이템 이동 규칙](../systems/item-container-transaction.md)

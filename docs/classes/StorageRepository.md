@@ -1,62 +1,39 @@
 # StorageRepository
 
-## Role
+저장용 데이터를 SQLite 표에 넣고, 저장 슬롯 번호로 다시 꺼냅니다.
 
-SQLite에 저장된 Storage row와 런타임 저장 DTO인 `StorageData` 사이를 매핑합니다.
+보관 아이템의 표를 읽고 쓰는 일을 여기로 모읍니다. 나머지 코드는 StorageData만 주고받습니다.
 
-## Class Diagram
+## 구조
 
 ```mermaid
 classDiagram
     class StorageRepository {
         -DBLoader _dbLoader
-        -string _dbKey
-        +StorageRepository(DBLoader dbLoader)
-        +IEnumerable~StorageData~ GetAll()
-        +StorageData GetById(int id)
-        +StorageData MapFromRow(StorageItem row)
-        +void Update(StorageData data)
-        +void Delete(int data)
-        +void DeleteAllBySaveId(int saveId)
-        +void Add(StorageData data)
-        +IEnumerable~StorageData~ GetBySaveId(int saveId)
+        +GetBySaveId(saveId) IEnumerable~StorageData~
+        +Add(data)
+        +DeleteAllBySaveId(saveId)
+        +MapFromRow(row) StorageData
+        +GetAll() IEnumerable~StorageData~
     }
-
-    class DBLoader {
-        +Dictionary~string, SQLiteConnection~ dbConnections
-        -string[] _cachedDbFiles
-        +void ConnectSQLite()
-        +SQLiteConnection GetConnection(string key)
-    }
-
-    class StorageData {
-        +int SaveId
-        +StorageType StorageType
-        +int ItemId
-        +int Quantity
-        +int X
-        +int Y
-    }
-
-    class StorageItem {
-        +int SaveId
-        +int StorageType
-        +int ItemId
-        +int Quantity
-        +int X
-        +int Y
-    }
-
     StorageRepository --> DBLoader
     StorageRepository --> StorageData
-    StorageRepository --> StorageItem : map row
+    StorageRepository --> StorageItem
 ```
 
-## Design Point
+## 주요 구성
 
-Repository가 SQLite 접근을 감싸고, 런타임 시스템은 `StorageData` 단위로 저장/로드 흐름을 다룹니다.
+- `_dbLoader`: SQLite 연결을 얻는 곳입니다.
+- `GetBySaveId`: 그 저장 슬롯의 아이템만 꺼냅니다.
+- `Add`: 칸 하나를 표의 행으로 넣습니다.
+- `DeleteAllBySaveId`: 그 저장 슬롯의 행을 모두 지웁니다. 새로 저장하기 전에 부릅니다.
+- `MapFromRow`: 표의 행을 저장용 데이터로 바꿉니다.
+- `GetAll`: 모든 저장 슬롯의 아이템을 꺼냅니다.
 
-## Source
+## 코드
 
-- [StorageRepository.cs](../../src/Assets/00_Scripts/DataBase/StorageRepository.cs)
+- [StorageRepository.cs](../../src/Assets/00_Scripts/DataManagement/Saves/StorageRepository.cs)
 
+## 관련 문서
+
+- [저장과 불러오기](../systems/storage-persistence.md)
