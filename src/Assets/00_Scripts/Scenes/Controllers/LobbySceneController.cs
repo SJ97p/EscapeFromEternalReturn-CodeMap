@@ -1,7 +1,6 @@
 using System.Collections;
 using HBDinosaur_ER_Project.Core;
 using HBDinosaur_ER_Project.InventoryRewrite;
-using HBDinosaur_ER_Project.StorageSystem;
 using UnityEngine;
 
 namespace HBDinosaur_ER_Project.SceneSystem
@@ -9,12 +8,9 @@ namespace HBDinosaur_ER_Project.SceneSystem
     /// <summary>로비 씬에서 장비창과 인벤토리를 연결하고 들어오고 떠날 때 저장한다.</summary>
     public class LobbySceneController : SceneController
     {
-        public override GameScene SceneType => GameScene.Lobby;
-
         [SerializeField] private EquipmentHud equipHud;
         [SerializeField] private PlayerInventoryHud inventoryHud;
 
-        private bool isUIInitialized=false;
         private bool isEntered = false;
         private bool isQuitting;
 
@@ -50,9 +46,7 @@ namespace HBDinosaur_ER_Project.SceneSystem
 
         private IEnumerator Start()
         {
-            yield return WaitUntilStorageReady();
-
-            InitUI();
+            yield return StorageHudBinding.BindWhenReady(equipHud, inventoryHud);
         }
 
         /// <summary>로비를 떠나기 전에 정리한 소지품을 저장한다.</summary>
@@ -61,7 +55,7 @@ namespace HBDinosaur_ER_Project.SceneSystem
             SaveManager.Instance.SaveCurrentSave();
         }
 
-        /// <summary>보관 데이터를 기다려 장비창과 인벤토리를 연결한 뒤 저장하고 새로 그린다.</summary>
+        /// <summary>보관 데이터를 기다려 장비창과 인벤토리를 연결한 뒤 저장하며 한 번만 동작한다.</summary>
         public override void Enter()
         {
             // 중복 실행 방지
@@ -72,49 +66,18 @@ namespace HBDinosaur_ER_Project.SceneSystem
 
             base.Enter();
 
-            isUIInitialized = false;
-
-            // 데이터 동기화와 UI 초기화를 담당하는 코루틴만 실행하고, 
-            // Enter 직후 즉시 실행되던 SaveManager 호출 코드는 여기서 지웁니다!
-            StartCoroutine(WaitAndInitUI());
+            StartCoroutine(BindHudThenSync());
         }
 
-        private IEnumerator WaitUntilStorageReady()
+        private IEnumerator BindHudThenSync()
         {
-            while (NewStorageManager.Instance == null ||
-                   !NewStorageManager.Instance.IsStorageLoaded)
-            {
-                yield return null;
-            }
-        }
-        private IEnumerator WaitAndInitUI()
-        {
-            // 1. 스토리지 데이터가 준비될 때까지 안전하게 대기
-            yield return WaitUntilStorageReady();
+            yield return StorageHudBinding.BindWhenReady(equipHud, inventoryHud);
 
-            // 2. 준비 완료 후 UI 및 슬롯 인스턴스 초기화 실행
-            InitUI();
-
-            // ====================================================================
-            // [위치 변경] 데이터 세팅과 UI 바인딩이 완벽히 끝난 바로 이 시점!!!
-            // 이때 세이브를 해줘야 메모리의 온전한 아이템 데이터가 파일로 직행합니다.
-            // ====================================================================
+            // 데이터 세팅과 UI 연결이 끝난 뒤에 저장해야 메모리의 온전한 아이템 데이터가 파일로 간다.
             if (SaveManager.Instance != null)
             {
-                Debug.Log("[InGameSceneController] UI 초기화 완료 확인. 안전하게 세이브 및 DB 리프레시를 진행합니다.");
-                SaveManager.Instance.LoadAndRefreshOnSceneChanged();
+                SaveManager.Instance.SaveCurrentSave();
             }
-        }
-
-        private void InitUI()
-        {
-            if (isUIInitialized)
-                return;
-
-            equipHud.Init(NewStorageManager.Instance.EquipmentStorage);
-            inventoryHud.Init(NewStorageManager.Instance.PlayerInventory);
-
-            isUIInitialized = true;
         }
 
         /// <summary>로비에서 탐험 씬으로 넘어간다.</summary>

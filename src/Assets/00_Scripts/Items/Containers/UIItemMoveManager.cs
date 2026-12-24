@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using HBDinosaur_ER_Project.StorageSystem;
+using HBDinosaur_ER_Project.UI;
 using HBDinosaur_ER_Project.UI.DragDrop;
 using HBDinosaur_ER_Project.ItemData;
 using SingletonPattern_Scripts;
@@ -11,10 +12,10 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
     public class UIItemMoveManager : Singleton<UIItemMoveManager>
     {
         private readonly Dictionary<ItemContainerType, IItemContainer> containers = new();
-        private readonly HashSet<ItemContainerType> activeUIStates = new();
+        private readonly Dictionary<ItemContainerType, UIPanel> windows = new();
 
-        /// <summary>보관함을 종류별로 등록하며 같은 종류는 새것으로 바꾼다.</summary>
-        public void RegisterContainer(IItemContainer container)
+        /// <summary>보관함과 그것을 보여 주는 창을 종류별로 등록하며 같은 종류는 새것으로 바꾼다.</summary>
+        public void RegisterContainer(IItemContainer container, UIPanel window)
         {
             if (container == null)
             {
@@ -23,57 +24,29 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
             }
 
             containers[container.ContainerType] = container;
-
-            Debug.Log(
-                $"[UIItemMoveManager] RegisterContainer type={container.ContainerType}, " +
-                $"container={container}, count={containers.Count}",
-                this);
+            windows[container.ContainerType] = window;
         }
 
         /// <summary>해당 종류의 보관함 등록을 지운다.</summary>
         public void UnregisterContainer(ItemContainerType containerType)
         {
-            bool removed = containers.Remove(containerType);
-
-            Debug.Log(
-                $"[UIItemMoveManager] UnregisterContainer type={containerType}, removed={removed}, count={containers.Count}",
-                this);
+            containers.Remove(containerType);
+            windows.Remove(containerType);
         }
 
-        /// <summary>창이 사라질 때 그 창이 등록한 보관함과 열림 표시를 거둔다. 새 창이 이미 등록했으면 그대로 둔다.</summary>
+        /// <summary>창이 사라질 때 그 창이 등록한 보관함을 거둔다. 새 창이 이미 등록했으면 그대로 둔다.</summary>
         public void ReleaseContainer(IItemContainer container)
         {
             if (container == null || !containers.TryGetValue(container.ContainerType, out var registered) || registered != container)
                 return;
 
-            containers.Remove(container.ContainerType);
-            activeUIStates.Remove(container.ContainerType);
-        }
-
-        /// <summary>해당 보관함 창이 열렸는지 닫혔는지 기록한다.</summary>
-        public void SetUIActive(ItemContainerType type, bool isActive)
-        {
-            if (isActive)
-            {
-                activeUIStates.Add(type);
-                Debug.Log($"[UIItemMoveManager] UI 활성화됨: {type}");
-            }
-            else
-            {
-                activeUIStates.Remove(type);
-                Debug.Log($"[UIItemMoveManager] UI 비활성화됨: {type}");
-            }
+            UnregisterContainer(container.ContainerType);
         }
 
         /// <summary>해당 종류로 등록된 보관함을 주고 없으면 빈값을 준다.</summary>
         public IItemContainer GetContainer(ItemContainerType type)
         {
-            bool found = containers.TryGetValue(type, out var container);
-
-            Debug.Log(
-                $"[UIItemMoveManager] GetContainer type={type}, found={found}, container={container}",
-                this);
-
+            containers.TryGetValue(type, out var container);
             return container;
         }
 
@@ -82,120 +55,11 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
             ItemContainerType fromType, int fromX, int fromY,
             ItemContainerType toType, int toX, int toY)
         {
-            Debug.Log(
-                $"[UIItemMoveManager] CanMove {fromType}({fromX},{fromY}) -> {toType}({toX},{toY})",
-                this);
+            ItemMoveKind kind = Decide(
+                fromType, fromX, fromY, toType, toX, toY,
+                out _, out _, out _, out _);
 
-            IItemContainer from = GetContainer(fromType);
-            IItemContainer to = GetContainer(toType);
-
-            if (from == null || to == null)
-            {
-                Debug.LogWarning($"[UIItemMoveManager] CanMove false. from={from}, to={to}", this);
-                return false;
-            }
-
-            if (!from.IsValidSlot(fromX, fromY))
-            {
-                Debug.LogWarning("[UIItemMoveManager] CanMove false. invalid from slot.", this);
-                return false;
-            }
-
-            if (!to.IsValidSlot(toX, toY))
-            {
-                Debug.LogWarning("[UIItemMoveManager] CanMove false. invalid to slot.", this);
-                return false;
-            }
-
-            if (from.IsEmpty(fromX, fromY))
-            {
-                Debug.LogWarning("[UIItemMoveManager] CanMove false. from is empty.", this);
-                return false;
-            }
-
-            if (fromType == toType && fromX == toX && fromY == toY)
-            {
-                Debug.LogWarning("[UIItemMoveManager] CanMove false. same slot.", this);
-                return false;
-            }
-
-            if (CanMerge(from, fromX, fromY, to, toX, toY))
-            {
-                Debug.Log("[UIItemMoveManager] CanMove true. merge.", this);
-                return true;
-            }
-
-            if (fromType == toType)
-            {
-                Debug.Log("[UIItemMoveManager] CanMove true. same container swap.", this);
-                return true;
-            }
-            if (toType == ItemContainerType.Equipment)
-            {
-                int fromItemId = from.GetItemId(fromX, fromY);
-
-                if (!EquipmentSlotRule.CanEquip(fromItemId, toX))
-                {
-                    Debug.LogWarning($"[UIItemMoveManager] CanMove false. Item {fromItemId} cannot equip to slot ({toX},{toY}).", this);
-                    return false;
-                }
-            }
-
-            if (fromType == ItemContainerType.Equipment && !to.IsEmpty(toX, toY))
-            {
-                int toItemId = to.GetItemId(toX, toY);
-
-                if (!EquipmentSlotRule.CanEquip(toItemId, fromX))
-                {
-                    Debug.LogWarning($"[UIItemMoveManager] CanMove false. Item {toItemId} cannot equip to source equipment slot ({fromX},{fromY}).", this);
-                    return false;
-                }
-            }
-
-            // 목적지 슬롯이 비어있지 않은 경우 (스왑이 필요한 상황)
-            if (!to.IsEmpty(toX, toY))
-            {
-                // 장비 칸은 한 개만 담으므로, 겹친 장비와 맞바꾸면 나머지가 사라진다.
-                if ((toType == ItemContainerType.Equipment && from.GetAmount(fromX, fromY) > 1) ||
-                    (fromType == ItemContainerType.Equipment && to.GetAmount(toX, toY) > 1))
-                {
-                    Debug.LogWarning("[UIItemMoveManager] CanMove false. stacked equipment cannot be swapped.", this);
-                    return false;
-                }
-
-                // 인벤토리 <-> 장비창 간의 스왑인지 확인
-                bool isInventoryEquipmentSwap =
-                    (fromType == ItemContainerType.Inventory && toType == ItemContainerType.Equipment) ||
-                    (fromType == ItemContainerType.Equipment && toType == ItemContainerType.Inventory);
-
-                if (isInventoryEquipmentSwap)
-                {
-                    int fromItemId = from.GetItemId(fromX, fromY);
-                    int toItemId = to.GetItemId(toX, toY);
-
-                    // 장비창(Equipment) 방향으로 들어가는 아이템이 장착 가능한 장비인지 검증
-                    if (toType == ItemContainerType.Equipment && !EquipmentSlotRule.IsEquippable(fromItemId))
-                    {
-                        Debug.LogWarning($"[UIItemMoveManager] CanMove false. Item {fromItemId} is not equippable.", this);
-                        return false;
-                    }
-
-                    if (fromType == ItemContainerType.Equipment && !EquipmentSlotRule.IsEquippable(toItemId))
-                    {
-                        Debug.LogWarning($"[UIItemMoveManager] CanMove false. Item {toItemId} is not equippable.", this);
-                        return false;
-                    }
-
-                    Debug.Log("[UIItemMoveManager] CanMove true. Inventory <-> Equipment swap matching.", this);
-                    return true;
-                }
-
-                Debug.LogWarning("[UIItemMoveManager] CanMove false. target not empty.", this);
-                return false;
-            }
-
-            Debug.Log("[UIItemMoveManager] CanMove true. move to empty slot.", this);
-            return true;
+            return kind != ItemMoveKind.None;
         }
 
         /// <summary>같은 아이템은 겹치고 그 밖에는 옮기거나 맞바꾼 뒤 성공 여부를 준다.</summary>
@@ -203,105 +67,66 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
             ItemContainerType fromType, int fromX, int fromY,
             ItemContainerType toType, int toX, int toY)
         {
-            Debug.Log(
-                $"[UIItemMoveManager] TryMove {fromType}({fromX},{fromY}) -> {toType}({toX},{toY})",
-                this);
+            ItemMoveKind kind = Decide(
+                fromType, fromX, fromY, toType, toX, toY,
+                out IItemContainer from, out IItemContainer to,
+                out ItemMoveSlot fromSlot, out ItemMoveSlot toSlot);
 
-            IItemContainer from = GetContainer(fromType);
-            IItemContainer to = GetContainer(toType);
+            switch (kind)
+            {
+                case ItemMoveKind.Merge:
+                    return Merge(from, fromSlot, to, toSlot);
+                case ItemMoveKind.Swap:
+                    return Swap(from, fromSlot, to, toSlot);
+                case ItemMoveKind.EquipOne:
+                    return EquipOneFromStack(from, fromSlot, to, toSlot);
+                case ItemMoveKind.MoveToEmpty:
+                    return MoveToEmpty(from, fromSlot, to, toSlot);
+                default:
+                    return false;
+            }
+        }
+
+        // 두 칸의 값을 읽어 이동 규칙에 넘긴다. 옮길 수 있는지와 실제 이동이 같은 판정 하나를 쓴다.
+        private ItemMoveKind Decide(
+            ItemContainerType fromType, int fromX, int fromY,
+            ItemContainerType toType, int toX, int toY,
+            out IItemContainer from, out IItemContainer to,
+            out ItemMoveSlot fromSlot, out ItemMoveSlot toSlot)
+        {
+            fromSlot = default;
+            toSlot = default;
+
+            from = GetContainer(fromType);
+            to = GetContainer(toType);
 
             if (from == null || to == null)
-            {
-                Debug.LogWarning($"[UIItemMoveManager] TryMove false. from={from}, to={to}", this);
-                return false;
-            }
+                return ItemMoveKind.None;
 
-            if (TryMerge(from, fromX, fromY, to, toX, toY))
-            {
-                Debug.Log("[UIItemMoveManager] TryMove success. merged.", this);
-                return true;
-            }
+            if (!from.IsValidSlot(fromX, fromY) || !to.IsValidSlot(toX, toY))
+                return ItemMoveKind.None;
 
-            if (!CanMove(fromType, fromX, fromY, toType, toX, toY))
-            {
-                Debug.LogWarning("[UIItemMoveManager] TryMove false. CanMove failed.", this);
-                return false;
-            }
+            fromSlot = ReadSlot(from, fromX, fromY);
+            toSlot = ReadSlot(to, toX, toY);
 
-            int fromItemId = from.GetItemId(fromX, fromY);
-            int fromAmount = from.GetAmount(fromX, fromY);
-            int toItemId = to.GetItemId(toX, toY);
-            int toAmount = to.GetAmount(toX, toY);
-
-            // 같은 창끼리 움직이거나, 목적지 슬롯이 비어있지 않다면 '스왑(Swap)' 연산 수행
-            if (fromType == toType || !to.IsEmpty(toX, toY))
-            {
-                bool setTo = to.SetSlot(toX, toY, fromItemId, fromAmount);
-                if (!setTo)
-                    return false;
-
-                bool setFrom = from.SetSlot(fromX, fromY, toItemId, toAmount);
-                if (!setFrom)
-                {
-                    // rollback
-                    to.SetSlot(toX, toY, toItemId, toAmount);
-                    return false;
-                }
-
-                from.RefreshUI();
-                if (from != to)
-                    to.RefreshUI();
-
-                return true;
-            }
-
-            // 겹친 장비는 한 개만 끼우고 나머지는 원래 칸에 남긴다.
-            if (toType == ItemContainerType.Equipment && fromAmount > 1)
-                return TryEquipOneFromStack(from, fromX, fromY, to, toX, toY);
-
-            // 목적지가 완전히 비어있는 순수 이동 (기존 로직 유지)
-            bool setTarget = to.SetSlot(toX, toY, fromItemId, fromAmount);
-            if (!setTarget)
-            {
-                Debug.LogWarning("[UIItemMoveManager] TryMove false. setTarget failed.", this);
-                return false;
-            }
-
-            bool clearSource = from.ClearSlot(fromX, fromY);
-            if (!clearSource)
-            {
-                Debug.LogWarning("[UIItemMoveManager] TryMove false. clearSource failed. rollback.", this);
-                to.ClearSlot(toX, toY);
-                return false;
-            }
-
-            from.RefreshUI();
-            to.RefreshUI();
-            return true;
+            return ItemMoveRule.Decide(fromSlot, toSlot);
         }
 
-        private static bool TryEquipOneFromStack(
-            IItemContainer from, int fromX, int fromY,
-            IItemContainer equipment, int slotX, int slotY)
+        private static ItemMoveSlot ReadSlot(IItemContainer container, int x, int y)
         {
-            int itemId = from.GetItemId(fromX, fromY);
-            int remaining = from.GetAmount(fromX, fromY) - 1;
+            if (container.IsEmpty(x, y))
+                return new ItemMoveSlot(container.ContainerType, x, y, -1, 0, 1, -1, false);
 
-            if (!equipment.SetSlot(slotX, slotY, itemId, 1))
-                return false;
+            int itemId = container.GetItemId(x, y);
+            EquipmentSlotRule.TryFindSlot(itemId, out int equipSlotIndex);
 
-            if (!from.SetSlot(fromX, fromY, itemId, remaining))
-            {
-                equipment.ClearSlot(slotX, slotY);
-                return false;
-            }
-
-            from.RefreshUI();
-            equipment.RefreshUI();
-            return true;
+            return new ItemMoveSlot(
+                container.ContainerType, x, y,
+                itemId, container.GetAmount(x, y),
+                GetStackLimit(itemId), equipSlotIndex, EquipmentSlotRule.IsEquippable(itemId));
         }
 
-        private int GetMaxStack(int itemId)
+        private static int GetStackLimit(int itemId)
         {
             var itemData = ItemDatabase.Instance.GetItemByID(itemId);
             if (itemData == null) return 1;
@@ -311,78 +136,69 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
 
             return itemData.Value.MaxStack;
         }
-        private bool IsStackable(int itemId)
+
+        private static bool Merge(IItemContainer from, ItemMoveSlot fromSlot, IItemContainer to, ItemMoveSlot toSlot)
         {
-            var itemData = ItemDatabase.Instance.GetItemByID(itemId);
-            if (itemData == null) return false;
+            int moveAmount = ItemMoveRule.GetMergeAmount(fromSlot.Amount, toSlot.Amount, fromSlot.StackLimit);
+            int remainAmount = fromSlot.Amount - moveAmount;
 
-            return itemData.Value.IsStackable;
-        }
-
-        private bool CanMerge(IItemContainer from, int fromX, int fromY, IItemContainer to, int toX, int toY)
-        {
-            if (from == null || to == null)
-                return false;
-
-            // 장비 칸은 한 개만 담으므로 겹칠 수 없다.
-            if (to.ContainerType == ItemContainerType.Equipment)
-                return false;
-
-            if (!from.IsValidSlot(fromX, fromY) || !to.IsValidSlot(toX, toY))
-                return false;
-
-            if (from.IsEmpty(fromX, fromY) || to.IsEmpty(toX, toY))
-                return false;
-
-            int fromItemId = from.GetItemId(fromX, fromY);
-            int toItemId = to.GetItemId(toX, toY);
-
-            if (fromItemId < 0 || toItemId < 0)
-                return false;
-
-            if (fromItemId != toItemId)
-                return false;
-
-            if (!IsStackable(fromItemId))
-                return false;
-
-            int toAmount = to.GetAmount(toX, toY);
-            int maxStack = GetMaxStack(toItemId);
-
-            return toAmount < maxStack;
-        }
-
-        private bool TryMerge(IItemContainer from, int fromX, int fromY, IItemContainer to, int toX, int toY)
-        {
-            if (!CanMerge(from, fromX, fromY, to, toX, toY))
-                return false;
-
-            int itemId = from.GetItemId(fromX, fromY);
-            int fromAmount = from.GetAmount(fromX, fromY);
-            int toAmount = to.GetAmount(toX, toY);
-            int maxStack = GetMaxStack(itemId);
-
-            int space = maxStack - toAmount;
-            int moveAmount = fromAmount < space ? fromAmount : space;
-
-            int newToAmount = toAmount + moveAmount;
-            int remainAmount = fromAmount - moveAmount;
-
-            bool targetSet = to.SetSlot(toX, toY, itemId, newToAmount);
-            if (!targetSet)
+            if (!to.SetSlot(toSlot.X, toSlot.Y, fromSlot.ItemId, toSlot.Amount + moveAmount))
                 return false;
 
             bool sourceSet = remainAmount <= 0
-                ? from.ClearSlot(fromX, fromY)
-                : from.SetSlot(fromX, fromY, itemId, remainAmount);
+                ? from.ClearSlot(fromSlot.X, fromSlot.Y)
+                : from.SetSlot(fromSlot.X, fromSlot.Y, fromSlot.ItemId, remainAmount);
+
             if (!sourceSet)
             {
-                to.SetSlot(toX, toY, itemId, toAmount);
+                to.SetSlot(toSlot.X, toSlot.Y, toSlot.ItemId, toSlot.Amount);
                 return false;
             }
 
-            from.RefreshUI();
-            to.RefreshUI();
+            return true;
+        }
+
+        // 같은 보관함 안의 이동도 맞바꾸기로 한다. 도착 칸이 비었으면 출발 칸이 비워진다.
+        private static bool Swap(IItemContainer from, ItemMoveSlot fromSlot, IItemContainer to, ItemMoveSlot toSlot)
+        {
+            if (!to.SetSlot(toSlot.X, toSlot.Y, fromSlot.ItemId, fromSlot.Amount))
+                return false;
+
+            if (!from.SetSlot(fromSlot.X, fromSlot.Y, toSlot.ItemId, toSlot.Amount))
+            {
+                to.SetSlot(toSlot.X, toSlot.Y, toSlot.ItemId, toSlot.Amount);
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool EquipOneFromStack(
+            IItemContainer from, ItemMoveSlot fromSlot, IItemContainer equipment, ItemMoveSlot equipSlot)
+        {
+            if (!equipment.SetSlot(equipSlot.X, equipSlot.Y, fromSlot.ItemId, 1))
+                return false;
+
+            if (!from.SetSlot(fromSlot.X, fromSlot.Y, fromSlot.ItemId, fromSlot.Amount - 1))
+            {
+                equipment.ClearSlot(equipSlot.X, equipSlot.Y);
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool MoveToEmpty(IItemContainer from, ItemMoveSlot fromSlot, IItemContainer to, ItemMoveSlot toSlot)
+        {
+            if (!to.SetSlot(toSlot.X, toSlot.Y, fromSlot.ItemId, fromSlot.Amount))
+                return false;
+
+            if (!from.ClearSlot(fromSlot.X, fromSlot.Y))
+            {
+                to.ClearSlot(toSlot.X, toSlot.Y);
+                return false;
+            }
+
             return true;
         }
 
@@ -395,47 +211,79 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
 
             int itemId = from.GetItemId(fromX, fromY);
 
-            if (QuickMoveDestinationPolicy.TryChoose(fromType, itemId, IsUIOpen, out ItemContainerType toType) &&
-                TryMoveToFirstFittingSlot(fromType, fromX, fromY, toType))
-                return true;
-
-            Debug.LogWarning($"[UIItemMoveManager] {fromType}에서 보낼 수 있는 적절한 공간이 목적지 후보군에 없습니다.");
-            return false;
-        }
-
-        private bool TryMoveToFirstFittingSlot(
-            ItemContainerType fromType, int fromX, int fromY, ItemContainerType toType)
-        {
-            IItemContainer to = GetContainer(toType);
-            if (to == null)
+            if (!QuickMoveDestinationPolicy.TryChoose(fromType, itemId, IsUIOpen, out ItemContainerType toType))
                 return false;
 
-            bool canReplace = QuickMoveDestinationPolicy.CanReplaceItemIn(toType);
+            bool moved = false;
 
-            for (int y = 0; y < to.Height; y++)
+            // 묶음에 일부만 들어가면 남은 수량을 다음 받을 칸으로 이어 보낸다. 장비는 한 번만 끼운다.
+            while (TryMoveToContainer(fromType, fromX, fromY, toType))
             {
-                for (int x = 0; x < to.Width; x++)
-                {
-                    if (!to.IsValidSlot(x, y))
-                        continue;
+                moved = true;
 
-                    if (!canReplace && !to.IsEmpty(x, y))
-                        continue;
-
-                    if (CanMove(fromType, fromX, fromY, toType, x, y) &&
-                        TryMove(fromType, fromX, fromY, toType, x, y))
-                        return true;
-                }
+                if (toType == ItemContainerType.Equipment || from.IsEmpty(fromX, fromY))
+                    break;
             }
 
-            return false;
+            return moved;
+        }
+
+        /// <summary>아이템을 목적지 보관함의 받을 칸으로 한 번 옮긴다. 묶음에 자리가 모자라면 들어간 만큼만 옮긴다.</summary>
+        public bool TryMoveToContainer(ItemContainerType fromType, int fromX, int fromY, ItemContainerType toType)
+        {
+            IItemContainer from = GetContainer(fromType);
+            IItemContainer to = GetContainer(toType);
+
+            if (from == null || to == null || !from.IsValidSlot(fromX, fromY) || from.IsEmpty(fromX, fromY))
+                return false;
+
+            if (!TryPickReceivingSlot(to, from.GetItemId(fromX, fromY), out int toX, out int toY))
+                return false;
+
+            return TryMove(fromType, fromX, fromY, toType, toX, toY);
+        }
+
+        // 받을 칸은 장비창이면 부위에 맞는 칸, 그 밖에는 덜 찬 같은 묶음 다음 빈 칸이다.
+        private static bool TryPickReceivingSlot(IItemContainer to, int itemId, out int x, out int y)
+        {
+            x = -1;
+            y = -1;
+
+            if (to.ContainerType == ItemContainerType.Equipment)
+            {
+                y = 0;
+                return EquipmentSlotRule.TryFindSlot(itemId, out x);
+            }
+
+            int width = to.Width;
+            var contents = new (int itemId, int amount)[width * to.Height];
+
+            for (int i = 0; i < contents.Length; i++)
+            {
+                int slotX = i % width;
+                int slotY = i / width;
+
+                // 쓸 수 없는 칸은 다른 아이템이 가득 찬 칸으로 넘겨 고르지 않게 한다.
+                contents[i] = to.IsValidSlot(slotX, slotY)
+                    ? (to.GetItemId(slotX, slotY), to.GetAmount(slotX, slotY))
+                    : (int.MaxValue, int.MaxValue);
+            }
+
+            int index = ReceivingSlotPicker.Pick(contents, itemId, GetStackLimit(itemId));
+            if (index < 0)
+                return false;
+
+            x = index % width;
+            y = index / width;
+            return true;
         }
 
         /// <summary>해당 창이 열려 있는지 알려 주며 인벤토리는 늘 참이다.</summary>
         public bool IsUIOpen(ItemContainerType type)
         {
             if (type == ItemContainerType.Inventory) return true;
-            return activeUIStates.Contains(type);
+
+            return windows.TryGetValue(type, out UIPanel window) && window != null && window.IsOpen;
         }
     }
 }

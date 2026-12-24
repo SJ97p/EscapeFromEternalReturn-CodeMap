@@ -33,11 +33,5 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
             destination = ItemContainerType.Equipment;
             return isWindowOpen(ItemContainerType.Equipment) && EquipmentSlotRule.IsEquippable(itemId);
         }
-
-        /// <summary>목적지의 찬 칸에도 놓을 수 있는지 답한다. 장비창만 끼고 있던 장비와 맞바꾼다.</summary>
-        public static bool CanReplaceItemIn(ItemContainerType destination)
-        {
-            return destination == ItemContainerType.Equipment;
-        }
     }
 }

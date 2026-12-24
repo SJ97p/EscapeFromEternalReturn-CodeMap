@@ -22,15 +22,8 @@ namespace HBDinosaur_ER_Project.Crafting
             if (!rootNode.IsCraftable)
                 return false;
 
-            Dictionary<int, int> requiredItems = GetRequiredItems(rootNode);
-
-            foreach (var pair in requiredItems)
-            {
-                if (!storageAdapter.HasItem(pair.Key, pair.Value))
-                    return false;
-            }
-
-            return true;
+            Dictionary<int, int> requiredItems = CraftRequirements.GetDirect(rootNode);
+            return CraftRequirements.GetMissing(requiredItems, storageAdapter.GetTotalItemCount).Count == 0;
         }
 
         /// <summary>재료를 소모하고 결과 아이템을 넣으며 실패하면 되돌리고 거짓을 준다.</summary>
@@ -39,7 +32,7 @@ namespace HBDinosaur_ER_Project.Crafting
             if (!CanCraft(rootNode))
                 return false;
 
-            Dictionary<int, int> requiredItems = GetRequiredItems(rootNode);
+            Dictionary<int, int> requiredItems = CraftRequirements.GetDirect(rootNode);
 
             return storageAdapter.TryChange(() =>
             {
@@ -51,67 +44,6 @@ namespace HBDinosaur_ER_Project.Crafting
 
                 return storageAdapter.AddItem(rootNode.ItemId, rootNode.ResultAmount);
             });
-        }
-
-        private void CollectDirectRequirements(CraftTreeNode rootNode, Dictionary<int, int> result)
-        {
-            if (rootNode == null)
-                return;
-
-            AddRequirement(rootNode.Left, result);
-            AddRequirement(rootNode.Right, result);
-        }
-        private void AddRequirement(CraftTreeNode node, Dictionary<int, int> result)
-        {
-            if (node == null)
-                return;
-
-            if (result.ContainsKey(node.ItemId))
-                result[node.ItemId] += node.NeedAmount;
-            else
-                result.Add(node.ItemId, node.NeedAmount);
-        }
-        /// <summary>바로 아래 두 재료의 번호별 필요 수량을 모아 준다.</summary>
-        public Dictionary<int, int> GetRequiredItems(CraftTreeNode rootNode)
-        {
-            Dictionary<int, int> requiredItems = new();
-
-            if (rootNode == null)
-                return requiredItems;
-
-            CollectDirectRequirements(rootNode, requiredItems);
-            return requiredItems;
-        }
-
-        /// <summary>모자란 재료의 번호와 부족한 수량만 모아 준다.</summary>
-        public Dictionary<int, int> GetMissingItems(CraftTreeNode rootNode)
-        {
-            Dictionary<int, int> missingItems = new();
-
-            if (rootNode == null || storageAdapter == null)
-                return missingItems;
-
-            Dictionary<int, int> requiredItems = GetRequiredItems(rootNode);
-
-            foreach (var pair in requiredItems)
-            {
-                int itemId = pair.Key;
-                int requiredAmount = pair.Value;
-                int ownedAmount = storageAdapter.GetTotalItemCount(itemId);
-
-                if (ownedAmount < requiredAmount)
-                    missingItems.Add(itemId, requiredAmount - ownedAmount);
-            }
-
-            return missingItems;
-        }
-        /// <summary>인벤토리와 창고에 있는 해당 아이템의 합계를 준다.</summary>
-        public int GetTotalItemCount(int itemId)
-        {
-            if (storageAdapter == null)
-                return 0;
-
-            return storageAdapter.GetTotalItemCount(itemId);
         }
     }
 }

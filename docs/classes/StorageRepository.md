@@ -12,7 +12,7 @@ classDiagram
         -DBLoader _dbLoader
         +GetBySaveId(saveId) IEnumerable~StorageData~
         +Add(data)
-        +DeleteAllBySaveId(saveId)
+        +ReplaceAllBySaveId(saveId, items) bool
         +MapFromRow(row) StorageData
         +GetAll() IEnumerable~StorageData~
     }
@@ -26,7 +26,7 @@ classDiagram
 - `_dbLoader`: SQLite 연결을 얻는 곳입니다.
 - `GetBySaveId`: 그 저장 슬롯의 아이템만 꺼냅니다.
 - `Add`: 칸 하나를 표의 행으로 넣습니다.
-- `DeleteAllBySaveId`: 그 저장 슬롯의 행을 모두 지웁니다. 새로 저장하기 전에 부릅니다.
+- `ReplaceAllBySaveId`: 그 저장 슬롯의 행을 모두 지우고 새 목록을 넣는 일을 한 트랜잭션으로 합니다. 도중에 실패하면 아무것도 바꾸지 않고 거짓을 돌려줍니다. 저장할 때 `SaveManager`가 부릅니다.
 - `MapFromRow`: 표의 행을 저장용 데이터로 바꿉니다.
 - `GetAll`: 모든 저장 슬롯의 아이템을 꺼냅니다.
 

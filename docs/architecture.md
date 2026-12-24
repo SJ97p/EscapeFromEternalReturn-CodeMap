@@ -16,10 +16,12 @@ flowchart TD
     Combat["Combat · 피해와 상태 이상"] --> Feedback
     Feedback["Feedback · 소리와 효과"] --> DataManagement
     DataManagement["DataManagement · 게임 데이터와 저장 파일"] --> Core
-    Core["Core · 씬 전환, 화면 패널, 시간, 오브젝트 재사용"]
+    Core["Core · 씬 전환, 화면 패널, 시간, 오브젝트 재사용, 공통 계산"]
 ```
 
 화살표는 참조할 수 있는 방향입니다. 위쪽 폴더는 바로 아래뿐 아니라 그 아래의 어느 폴더든 쓸 수 있습니다. 아래쪽 폴더는 위쪽을 모릅니다. 그래서 아이템 이동 규칙은 제작대가 있는지 몰라도 되고, 저장 코드는 어떤 화면이 저장을 불렀는지 몰라도 됩니다.
+
+거리 비교, 무작위 뽑기, 트리 배치처럼 게임 규칙을 몰라도 되는 계산은 `Core`에 값만 받는 함수로 두고 위쪽 폴더가 가져다 씁니다.
 
 이 방향은 폴더와 문서로 정한 약속입니다. 어긴 참조를 컴파일러가 막아 주지는 않습니다.
 
@@ -46,14 +48,14 @@ flowchart TD
 | 알리는 곳 | 알리는 일 | 듣는 곳 |
 | --- | --- | --- |
 | `Player` | 플레이어가 죽음 | `Scenes`의 `InGameSceneController`: 지닌 아이템을 비우고 저장합니다 |
-| `Monsters` | 몬스터가 죽음 | `Exploration`의 `Zone`: 살아 있는 몬스터 목록에서 뺍니다 |
+| `Items`의 `Storage` | 칸의 내용이 바뀜 | `Crafting`의 `CraftingWorkbenchUI`: 가진 재료 수량을 다시 그립니다. 같은 `Items`의 네 창도 이 알림을 받아 칸을 다시 그립니다 |
 | `Core`의 `TimeManager` | 낮·밤·새벽이 바뀜 | `RegionRestrictions`: 금지구역을 늘립니다. 몬스터는 새벽에 더 사나운 모습으로 바뀔지 확인하고, 화면은 시간 그림을 바꿉니다 |
 | `Exploration`의 `RegionRestrictions` | 금지구역이 늘어남 | `UI`의 지도: 그 지역을 붉게 칠합니다 |
 
 ## 탐험 한 번의 흐름
 
 1. 로비를 떠나면 `LobbySceneController`가 정리한 상태를 저장합니다.
-2. 탐험이 열리면 `InGameSceneController`가 이번 탐험의 금지구역 상태를 만들고, 장비창과 인벤토리를 저장공간에 연결합니다.
+2. 탐험이 열리면 `InGameSceneController`가 이번 탐험의 금지구역 상태를 만들고 시간을 흐르게 합니다. 장비창과 인벤토리는 `StorageHudBinding`이 저장공간에 연결합니다.
 3. 지역을 옮길 때마다 `ZoneController`가 지금 지역과 바로 옆 지역만 켜 둡니다.
 4. 상자를 열면 `LootAutoPickup`이 아이템을 한 칸씩 인벤토리로 옮깁니다. 직접 옮길 때도 `UIItemMoveManager`의 같은 규칙을 지납니다.
 5. 살아서 나가면 로비에 들어올 때 전리품이 저장됩니다. 죽으면 그 순간 인벤토리와 장비가 비워지고 저장됩니다.

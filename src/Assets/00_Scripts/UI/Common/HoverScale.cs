@@ -7,7 +7,8 @@ namespace HBDinosaur_ER_Project.UI
     /// <summary>버튼에 마우스를 올리거나 누를 때 크기를 부드럽게 바꾼다.</summary>
     public class HoverScale : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
     {
-        [SerializeField] private Vector3 normalScale = Vector3.one;
+        // 원래 크기는 시작할 때의 크기에서 읽는다.
+        private Vector3 normalScale;
         [SerializeField] private Vector3 hoverScale = new Vector3(1.05f, 1.05f, 1f);
         [SerializeField] private Vector3 pressedScale = new Vector3(0.98f, 0.98f, 1f);
 

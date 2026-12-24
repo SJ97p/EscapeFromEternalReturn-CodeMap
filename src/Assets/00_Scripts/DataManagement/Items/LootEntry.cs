@@ -14,26 +14,7 @@ namespace HBDinosaur_ER_Project.StorageSystem
         public int MinAmount = 1;
         public int MaxAmount = 1;
 
+        // 에셋에 저장된 칸이라 남겨 둔다. 굴린 개수는 여기에 쓰지 않는다.
         public int amount;
-
-        public LootEntry()
-        {
-        }
-
-        public LootEntry(int itemId, int amount)
-        {
-            this.itemId = itemId;
-            this.amount = amount;
-
-            DropChance = 100f;
-            MinAmount = amount;
-            MaxAmount = amount;
-        }
-
-        /// <summary>최소와 최대를 포함한 범위에서 개수를 무작위로 준다.</summary>
-        public int GetRandomAmount()
-        {
-            return Random.Range(MinAmount, MaxAmount + 1);
-        }
     }
 }

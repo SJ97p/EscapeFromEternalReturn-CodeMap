@@ -23,13 +23,13 @@ sequenceDiagram
     Controller->>Zone: 달라진 지역만 켜고 끄기
 ```
 
-1. `PlayerRegionTracker`가 발밑으로 Raycast를 내려 바닥의 지역을 읽습니다. 지역이 바뀔 때만 알립니다.
+1. `PlayerRegionTracker`가 발밑으로 Raycast를 내려 바닥의 지역을 읽습니다. 지역이 바뀔 때만 알립니다. 턱이나 틈에서 바닥을 잠깐 놓친 것은 바뀐 것으로 보지 않습니다.
 2. `ActiveRegionSelector`가 현재 지역과 이웃 지역을 켜 둘 지역으로 정합니다. 어느 지역이 이웃인지는 `RegionGraphSO` 데이터에 있습니다.
-3. `ZoneController`가 지금 켜진 지역과 비교해 새로 들어온 지역만 켜고 빠진 지역만 끕니다. 이미 켜진 지역은 건드리지 않습니다.
+3. `ZoneController`가 지금 켜진 지역과 비교해 새로 들어온 지역만 켜고 빠진 지역만 끕니다. 이미 켜진 지역은 건드리지 않습니다. 지역 밖으로 나간 동안에는 켜 둔 지역을 그대로 둡니다.
 
 ## 몬스터와 상자 놓기
 
-`Zone`은 처음 켜질 때 자기 안의 표시점마다 몬스터와 상자를 놓습니다. 몬스터 종류는 지역마다 정한 비율로 뽑습니다. 몬스터와 상자도 지역 묶음 안에 있어, 지역이 꺼지면 함께 멈춥니다.
+`Zone`은 처음 켜질 때 자기 안의 표시점마다 몬스터와 상자를 놓습니다. 몬스터 종류는 `MonsterSpawnPoint`가 지역마다 정한 비율로 뽑고, 뽑는 계산은 `Core`의 `WeightedPick`에 있습니다. 몬스터와 상자도 지역 묶음 안에 있어, 지역이 꺼지면 함께 멈춥니다.
 
 ## 측정한 결과
 
@@ -47,5 +47,6 @@ sequenceDiagram
 - [ZoneController](../../src/Assets/00_Scripts/Exploration/Zones/ZoneController.cs): `UpdateZones`
 - [RegionGraph](../../src/Assets/00_Scripts/Exploration/Zones/RegionGraph.cs): 이웃 지역 데이터
 - [Zone](../../src/Assets/00_Scripts/Exploration/Zones/Zone.cs): 몬스터와 상자 놓기
+- [MonsterSpawnPoint](../../src/Assets/00_Scripts/Exploration/Spawning/MonsterSpawnPoint.cs): 몬스터 종류 뽑기
 
 금지구역은 [금지구역과 탈출할 수 있는 지역](restricted-regions.md)에서 다룹니다.

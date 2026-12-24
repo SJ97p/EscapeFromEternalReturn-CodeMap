@@ -19,7 +19,7 @@ namespace ChangeScene_Scripts.ChangeSceneTest
         private void OnClick()
         {
             // 씬을 바로 부르면 떠나고 들어올 때의 저장을 건너뛰므로 씬 전환 관리자를 거친다.
-            if (GameSceneManager.Instance != null && System.Enum.TryParse(targetSceneName, true, out GameScene scene))
+            if (GameSceneManager.Instance != null && GameSceneTable.TryGetScene(targetSceneName, out GameScene scene))
                 GameSceneManager.Instance.ChangeScene(scene);
             else
                 SceneManager.LoadScene(targetSceneName);

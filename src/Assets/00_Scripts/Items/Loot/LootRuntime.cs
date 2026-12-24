@@ -1,46 +1,26 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using HBDinosaur_ER_Project.ItemLogic;
 using HBDinosaur_ER_Project.ItemData;
 
 namespace HBDinosaur_ER_Project.StorageSystem
 {
-    /// <summary>상자 종류의 전리품 표에서 내용물을 뽑아 보관한다.</summary>
+    /// <summary>상자 종류에 맞는 전리품 표를 찾아 내용물을 뽑아 준다.</summary>
     public class LootRuntime : MonoBehaviour
     {
-        [SerializeField] private LootEntry[] lootEntries;
-        private LootTableSO[] lootTables;
-
-        /// <summary>상자 종류에 맞는 표로 전리품을 뽑고 표가 없으면 비운다.</summary>
-        public void InitializeLoot(ContainerType containerType)
+        /// <summary>상자 종류에 맞춰 전리품을 새로 뽑아 주고, 맞는 표가 없으면 빈 목록을 준다.</summary>
+        public List<LootDrop> GetLootEntries(ContainerType containerType)
         {
-            lootTables = ItemDatabase.Instance.lootTables;
-
             LootTableSO lootTable = Array.Find(
-                lootTables,
+                ItemDatabase.Instance.lootTables,
                 table => table.ContainerType == containerType
             );
 
             if (lootTable == null)
-            {
-                lootEntries = Array.Empty<LootEntry>();
-                return;
-            }
+                return new List<LootDrop>();
 
-            lootEntries = lootTable.Roll();
-        }
-
-        /// <summary>마지막으로 뽑아 둔 전리품 목록을 준다.</summary>
-        public LootEntry[] GetLootEntries()
-        {
-            return lootEntries;
-        }
-
-        /// <summary>상자 종류에 맞춰 전리품을 새로 뽑아 준다.</summary>
-        public LootEntry[] GetLootEntries(ContainerType containerType)
-        {
-            InitializeLoot(containerType);
-            return lootEntries;
+            return LootRoll.Roll(lootTable.Entries, () => UnityEngine.Random.value);
         }
     }
 }

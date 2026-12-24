@@ -1,8 +1,6 @@
 using System;
 using HBDinosaur_ER_Project.StorageSystem;
 
-using UnityEngine;
-
 namespace HBDinosaur_ER_Project.Crafting
 {
     /// <summary>제작할 때 인벤토리와 창고를 하나의 재료 보관함처럼 다룬다.</summary>
@@ -15,43 +13,19 @@ namespace HBDinosaur_ER_Project.Crafting
         {
             this.inventory = inventory;
             this.storage = storage;
-
-            Debug.Log(
-    $"[CraftingStorageAdapter] Created. " +
-    $"inventory={(inventory != null ? "OK" : "NULL")}, " +
-    $"storage={(storage != null ? "OK" : "NULL")}");
         }
 
         /// <summary>인벤토리와 창고에 있는 해당 아이템 수를 합해 준다.</summary>
         public int GetTotalItemCount(int itemId)
         {
-            Debug.Log($"[CraftingStorageAdapter] GetTotalItemCount itemId={itemId}");
-
             int count = 0;
 
             if (inventory != null)
-            {
-                int inventoryCount = inventory.GetItemCount(itemId);
-                Debug.Log($"[CraftingStorageAdapter] inventoryCount={inventoryCount}");
-                count += inventoryCount;
-            }
-            else
-            {
-                Debug.LogWarning("[CraftingStorageAdapter] inventory is NULL.");
-            }
+                count += inventory.GetItemCount(itemId);
 
             if (storage != null)
-            {
-                int storageCount = storage.GetItemCount(itemId);
-                Debug.Log($"[CraftingStorageAdapter] storageCount={storageCount}");
-                count += storageCount;
-            }
-            else
-            {
-                Debug.LogWarning("[CraftingStorageAdapter] storage is NULL.");
-            }
+                count += storage.GetItemCount(itemId);
 
-            Debug.Log($"[CraftingStorageAdapter] totalCount={count}");
             return count;
         }
         /// <summary>합계 수량이 요청한 만큼 있는지 알려 준다.</summary>

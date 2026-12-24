@@ -144,7 +144,7 @@ window.ATLAS = {
         },
       ],
       play: "상자를 열면 담을 수 있는 아이템이 하나씩 인벤토리로 들어오고 창을 닫으면 멈춥니다. 인벤토리는 열 칸뿐이라 자리가 모자라면 무엇을 내려놓을지 골라야 합니다.",
-      limit: "한 번 클릭해 옮길 때는 장비창을 빼면 빈칸만 찾습니다. 같은 아이템이 덜 찬 칸이 있어도 먼저 합치지 않습니다.",
+      limit: "클릭으로 보낼 창이 가득 차면 다음 후보 창을 찾지 않고 그대로 둡니다.",
       grid: { cols: 3, rows: 2 },
       parts: [
         { id: "table", title: "상자 내용물", does: "상자에 정한 종류의 전리품 표에서 아이템과 수량을 확률로 뽑습니다", owner: "mine", by: "직접", path: "Items/Loot", col: 1, row: 1, code: ["LootContainer", "LootRuntime", "LootTableSO", "TargetInventoryContainerAdapter"] },
@@ -243,7 +243,7 @@ window.ATLAS = {
         },
       ],
       play: "로비에서 아이템을 옮겨 담고 다시 들어오면 같은 아이템이 같은 칸에 같은 수량으로 남아 있습니다.",
-      limit: "저장은 기존 내용을 지운 뒤 다시 넣는 방식입니다. 그 사이에 게임이 꺼지면 저장이 온전하지 않을 수 있습니다.",
+      limit: "저장에 실패하면 이전 저장이 남지만, 실패했다는 사실이 화면에 나오지 않습니다.",
       grid: { cols: 3, rows: 2 },
       parts: [
         { id: "result", title: "탐험의 끝", does: "로비에 들어오고 떠날 때 저장하고 죽으면 그 자리에서 지닌 것을 비워 저장합니다", owner: "mine", by: "직접", path: "Scenes/Controllers", col: 1, row: 1, code: ["InGameSceneController", "LobbySceneController"] },
@@ -337,13 +337,12 @@ window.ATLAS = {
   ],
   base: {
     title: "씬 전환·화면 패널·데이터 읽기",
-    does: "씬마다 같은 순서로 떠나고 들어오게 하고 화면을 ID로 열고 닫으며 아이템 데이터와 저장 데이터를 읽습니다",
+    does: "씬마다 같은 순서로 떠나고 들어오게 하고 화면을 ID로 열고 닫으며 저장 데이터를 읽고 씁니다",
     owner: "mine",
     by: "직접",
     code: [
       "SceneController",
       "GameSceneManager",
-      "SceneEnterContext",
       "NewUIManager",
       "UIPanel",
       "UIPanelButton",

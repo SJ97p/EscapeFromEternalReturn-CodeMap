@@ -6,6 +6,6 @@ namespace HBDinosaur_ER_Project.StorageSystem
     public interface IDataInjectable<T>
     {
         /// <summary>창이 보여 줄 데이터를 넘겨 화면에 반영하게 한다.</summary>
-        void InjectData(T storage);
+        void InjectData(T data);
     }
 }

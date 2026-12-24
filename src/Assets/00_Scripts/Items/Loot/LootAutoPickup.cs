@@ -2,7 +2,6 @@ using System.Collections;
 using HBDinosaur_ER_Project.InventoryRewrite;
 using HBDinosaur_ER_Project.ItemData;
 using HBDinosaur_ER_Project.StorageSystem;
-using HBDinosaur_ER_Project.UI.DragDrop;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -79,6 +78,7 @@ namespace HBDinosaur_ER_Project.InventoryView
             pickupCoroutine = null;
         }
 
+        // 받을 칸은 이동 관리자가 고른다. 인벤토리에 받을 칸이 없는 아이템은 건너뛴다.
         private static bool TryPickUpNext(Storage lootStorage)
         {
             for (int y = 0; y < lootStorage.Height; y++)
@@ -88,12 +88,8 @@ namespace HBDinosaur_ER_Project.InventoryView
                     if (!IsExtractable(lootStorage.GetSlot(x, y)))
                         continue;
 
-                    if (!TryFindInventorySlot(x, y, out int toX, out int toY))
-                        continue;
-
-                    if (UIItemMoveManager.Instance.TryMove(
-                        ItemContainerType.Loot, x, y,
-                        ItemContainerType.Inventory, toX, toY))
+                    if (UIItemMoveManager.Instance.TryMoveToContainer(
+                        ItemContainerType.Loot, x, y, ItemContainerType.Inventory))
                         return true;
                 }
             }
@@ -103,10 +99,13 @@ namespace HBDinosaur_ER_Project.InventoryView
 
         private static bool HasExtractableItem(Storage lootStorage)
         {
-            foreach (StorageSlot slot in lootStorage.Slots)
+            for (int y = 0; y < lootStorage.Height; y++)
             {
-                if (IsExtractable(slot))
-                    return true;
+                for (int x = 0; x < lootStorage.Width; x++)
+                {
+                    if (IsExtractable(lootStorage.GetSlot(x, y)))
+                        return true;
+                }
             }
 
             return false;
@@ -119,33 +118,6 @@ namespace HBDinosaur_ER_Project.InventoryView
 
             var itemData = ItemDatabase.Instance.GetItemByID(slot.ItemId);
             return itemData.HasValue && itemData.Value.IsExtractable;
-        }
-
-        private static bool TryFindInventorySlot(int fromX, int fromY, out int toX, out int toY)
-        {
-            toX = -1;
-            toY = -1;
-
-            IItemContainer inventory = UIItemMoveManager.Instance.GetContainer(ItemContainerType.Inventory);
-            if (inventory == null)
-                return false;
-
-            for (int y = 0; y < inventory.Height; y++)
-            {
-                for (int x = 0; x < inventory.Width; x++)
-                {
-                    if (UIItemMoveManager.Instance.CanMove(
-                        ItemContainerType.Loot, fromX, fromY,
-                        ItemContainerType.Inventory, x, y))
-                    {
-                        toX = x;
-                        toY = y;
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
 
         private void ShowProgress(float ratio)

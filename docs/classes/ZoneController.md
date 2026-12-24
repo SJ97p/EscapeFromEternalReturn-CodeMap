@@ -27,10 +27,10 @@ classDiagram
 
 - `regionGraph`: ActiveRegionSelector에 넘겨줄 지역 데이터입니다.
 - `activeRegionSelector`: 켜 둘 지역을 정합니다.
-- `regionZoneMap`: 지역 이름으로 구역을 찾습니다.
+- `regionZoneMap`: 지역 이름으로 구역을 찾습니다. 시작할 때 자기 아래에 있는 구역을 모아 만듭니다.
 - `activeRegions`: 지금 켜져 있는 지역들입니다.
 - `InitializeZones`: 탐험을 시작할 때 모두 끄고, 필요한 구역만 켭니다.
-- `HandleRegionChanged`: 바뀐 지역을 받아 켜 둘 지역을 다시 구합니다.
+- `HandleRegionChanged`: 바뀐 지역을 받아 켜 둘 지역을 다시 구합니다. 지역 밖으로 나간 동안에는 켜 둔 구역을 그대로 둡니다.
 - `GetZone`: 그 지역의 구역을 찾아 줍니다.
 - `UpdateZones`: 새로 들어온 지역은 켜고, 빠진 지역은 끕니다.
 

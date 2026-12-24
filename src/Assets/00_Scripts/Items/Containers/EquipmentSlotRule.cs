@@ -16,6 +16,9 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
             EquipmentSlotType.SHOES
         };
 
+        /// <summary>장비창의 칸 수. 장비 보관함과 장비창 화면이 이 수로 칸을 만든다.</summary>
+        public static int SlotCount => slotOrder.Length;
+
         /// <summary>아이템이 장비인지 확인한다.</summary>
         public static bool IsEquippable(int itemId)
         {

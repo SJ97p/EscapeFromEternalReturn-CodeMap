@@ -16,12 +16,15 @@ namespace HBDinosaur_ER_Project.Core
         protected override void Awake()
         {
             base.Awake();
+            if (IsDuplicate) return;
 
             SceneManager.sceneLoaded += OnSceneLoaded;
         }
 
         private void Start()
         {
+            if (IsDuplicate) return;
+
             RebuildPanelMap();
         }
 

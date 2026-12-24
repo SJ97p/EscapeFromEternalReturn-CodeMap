@@ -14,25 +14,22 @@ namespace HBDinosaur_ER_Project.SceneSystem
 
         private void Start()
         {
+            // 중복 객체는 곧 파괴되므로 씬 담당자를 시작시키지 않는다.
+            if (IsDuplicate) return;
+
             // 1. 현재 켜진 유니티 씬의 이름 문자열을 가져옵니다.
             string activeSceneName = SceneManager.GetActiveScene().name;
 
-            // 2. 씬 이름을 우리가 만든 GameScene 열거형(Enum)으로 변환합니다.
-            CurrentScene = GetGameSceneFromName(activeSceneName);
+            // 2. 씬 이름을 GameScene으로 바꾸며, 표에 없는 씬이면 BootStrap으로 둡니다.
+            CurrentScene = GameSceneTable.TryGetScene(activeSceneName, out GameScene activeScene)
+                ? activeScene
+                : GameScene.BootStrap;
 
             // 3. 현재 씬에 배치된 SceneController를 찾아서 작동시킵니다.
             currentSceneController = FindObjectOfType<SceneController>();
 
             if (currentSceneController != null)
             {
-                // 최초 씬이므로 이전 씬은 자기 자신으로 처리하거나 기본값 처리
-                var context = new SceneEnterContext
-                {
-                    PreviousScene = CurrentScene,
-                    Payload = null
-                };
-
-                currentSceneController.Initialize(context);
                 currentSceneController.Enter();
 
                 Debug.Log($"[GameSceneManager] 최초 씬 [{activeSceneName}]의 Controller를 성공적으로 시작했습니다.");
@@ -43,15 +40,21 @@ namespace HBDinosaur_ER_Project.SceneSystem
             }
         }
 
-        /// <summary>전환 중이 아니면 지금 씬을 정리하고 값을 넘기며 새 씬을 연다.</summary>
-        public void ChangeScene(GameScene nextScene, object payload = null)
+        /// <summary>전환 중이 아니면 지금 씬을 정리하고 새 씬을 열며, 씬 이름 표에 없는 씬이면 바꾸지 않는다.</summary>
+        public void ChangeScene(GameScene nextScene)
         {
             if (IsChangingScene)
                 return;
 
-            StartCoroutine(ChangeSceneRoutine(nextScene, payload));
+            if (!GameSceneTable.TryGetName(nextScene, out string sceneName))
+            {
+                Debug.LogWarning($"[GameSceneManager] 씬 이름 표에 없는 씬이라 전환하지 않습니다: {nextScene}");
+                return;
+            }
+
+            StartCoroutine(ChangeSceneRoutine(nextScene, sceneName));
         }
-        private IEnumerator ChangeSceneRoutine(GameScene nextScene, object payload)
+        private IEnumerator ChangeSceneRoutine(GameScene nextScene, string sceneName)
         {
             IsChangingScene = true;
 
@@ -63,13 +66,6 @@ namespace HBDinosaur_ER_Project.SceneSystem
                     currentSceneController.Exit();
                 }
 
-                var context = new SceneEnterContext
-                {
-                    PreviousScene = CurrentScene,
-                    Payload = payload
-                };
-
-                string sceneName = GetSceneName(nextScene);
                 AsyncOperation operation = SceneManager.LoadSceneAsync(sceneName);
 
                 while (!operation.isDone)
@@ -82,7 +78,6 @@ namespace HBDinosaur_ER_Project.SceneSystem
 
                 if (currentSceneController != null)
                 {
-                    currentSceneController.Initialize(context);
                     currentSceneController.Enter();
                 }
                 else
@@ -98,32 +93,6 @@ namespace HBDinosaur_ER_Project.SceneSystem
                 IsChangingScene = false;
                 Debug.Log($"[GameSceneManager] 씬 전환 플래그가 안전하게 해제되었습니다. (IsChangingScene = false)");
             }
-        }
-
-
-        private string GetSceneName(GameScene scene)
-        {
-            return scene switch
-            {
-                GameScene.Title => "Title",
-                GameScene.Lobby => "Lobby",
-                GameScene.InGame => "InGame",
-                GameScene.Result => "Result",
-                GameScene.BootStrap=> "Bootstrap",
-                _ => throw new System.ArgumentOutOfRangeException(nameof(scene), scene, null)
-            };
-        }
-        private GameScene GetGameSceneFromName(string sceneName)
-        {
-            return sceneName switch
-            {
-                "Bootstrap" => GameScene.BootStrap, //  기획하신 BootStrap 이름에 맞추어 추가
-                "Title" => GameScene.Title,
-                "Lobby" => GameScene.Lobby,
-                "InGame" => GameScene.InGame,
-                "Result" => GameScene.Result,
-                _ => GameScene.BootStrap // 기본 예외 처리용 (혹은 다른 기본값)
-            };
         }
 
         /// <summary>게임을 끝내며, 편집기에서는 실행을 멈춘다.</summary>

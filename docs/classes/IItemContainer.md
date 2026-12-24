@@ -2,7 +2,7 @@
 
 인벤토리, 창고, 상자, 장비창을 같은 방법으로 다루기 위한 약속입니다.
 
-저장공간이 늘어도 칸을 옮기고 되돌리는 코드는 그대로 쓰고, 그 창만의 합치기·교환 조건은 `UIItemMoveManager`에 더합니다.
+저장공간이 늘어도 칸을 옮기고 되돌리는 코드는 그대로 쓰고, 그 창만의 합치기·교환 조건은 `ItemMoveRule`에 더합니다. `Storage`를 그대로 감싸는 창은 `StorageItemContainer`를 이어받아 종류만 정하면 됩니다.
 
 ## 구조
 
@@ -22,11 +22,11 @@ classDiagram
         +CanDrop(payload, toX, toY) bool
         +HandleDrop(payload, toX, toY) bool
         +HandleClick(x, y) bool
-        +RefreshUI()
     }
-    IItemContainer <|.. InventoryContainerAdapter
-    IItemContainer <|.. StorageContainerAdapter
-    IItemContainer <|.. TargetInventoryContainerAdapter
+    IItemContainer <|.. StorageItemContainer
+    StorageItemContainer <|-- InventoryContainerAdapter
+    StorageItemContainer <|-- StorageContainerAdapter
+    StorageItemContainer <|-- TargetInventoryContainerAdapter
     IItemContainer <|.. EquipmentAdapter
 ```
 
@@ -44,11 +44,13 @@ classDiagram
 - `CanDrop`: 끌고 온 아이템을 그 칸에 놓을 수 있는지 확인합니다.
 - `HandleDrop`: 끌고 온 아이템을 놓습니다.
 - `HandleClick`: 칸을 클릭했을 때 할 일을 정합니다.
-- `RefreshUI`: 바뀐 칸을 화면에 다시 그립니다.
+
+화면을 다시 그리는 일은 약속에 없습니다. 칸이 바뀌면 `Storage`가 알리고 창이 그 알림을 받아 그립니다.
 
 ## 코드
 
 - [IItemContainer.cs](../../src/Assets/00_Scripts/Items/Containers/IItemContainer.cs)
+- [StorageItemContainer.cs](../../src/Assets/00_Scripts/Items/Containers/StorageItemContainer.cs)
 
 ## 관련 문서
 

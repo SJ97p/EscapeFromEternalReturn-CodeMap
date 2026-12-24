@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using HBDinosaur_ER_Project.Core;
+using HBDinosaur_ER_Project.Core.Sampling;
 using HBDinosaur_ER_Project.Database;
 using UnityEngine;
 
@@ -14,7 +15,6 @@ namespace HBDinosaur_ER_Project.ZoneSystem
         private readonly HashSet<Region> _restrictedRegions = new();
         private readonly HashSet<Region> _escapableRegions = new();
         private readonly int _restrictedCountPerCycle;
-        private readonly System.Random _random = new();
 
         /// <summary>지금 진행 중인 탐험의 구역 상태다. 탐험 밖에서는 없다.</summary>
         public static RegionRestrictions Current { get; private set; }
@@ -74,9 +74,9 @@ namespace HBDinosaur_ER_Project.ZoneSystem
             OnZoneStateChanged?.Invoke(_restrictedRegions, ZoneState.RestrictedArea);
         }
 
-        private List<Region> PickRandom(List<Region> regions, int count)
+        private static List<Region> PickRandom(List<Region> regions, int count)
         {
-            return regions.OrderBy(_ => _random.Next()).Take(count).ToList();
+            return RandomSubset.Pick(regions, count, () => UnityEngine.Random.value);
         }
     }
 }

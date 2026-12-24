@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using HBDinosaur_ER_Project.ItemData;
 using HBDinosaur_ER_Project.itemData;
 using HBDinosaur_ER_Project.Player;
-using UnityEngine;
 
 namespace HBDinosaur_ER_Project.InventoryRewrite
 {
@@ -14,7 +13,7 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
         {
             if (oldItemId == newItemId) return;
 
-            var playerStat = FindPlayerStat();
+            PlayerStat playerStat = PlayerStat.Instance;
             if (playerStat == null) return;
 
             if (TryGetEquipmentData(oldItemId, out EquipmentItemData oldEquipment))
@@ -27,7 +26,7 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
         /// <summary>이미 끼고 있는 장비들의 능력치를 한꺼번에 더한다.</summary>
         public void ApplyAll(IEnumerable<int> equippedItemIds)
         {
-            var playerStat = FindPlayerStat();
+            PlayerStat playerStat = PlayerStat.Instance;
             if (playerStat == null) return;
 
             foreach (int itemId in equippedItemIds)
@@ -35,12 +34,6 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
                 if (TryGetEquipmentData(itemId, out EquipmentItemData equipment))
                     playerStat.ApplyEquipmentStats(equipment);
             }
-        }
-
-        private static PlayerStat FindPlayerStat()
-        {
-            var playerObj = GameObject.FindWithTag("Player");
-            return playerObj != null ? playerObj.GetComponent<PlayerStat>() : null;
         }
 
         private static bool TryGetEquipmentData(int itemId, out EquipmentItemData equipment)

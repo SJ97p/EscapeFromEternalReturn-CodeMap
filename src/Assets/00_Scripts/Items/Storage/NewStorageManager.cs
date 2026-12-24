@@ -2,13 +2,14 @@ using System.Collections;
 using System.Collections.Generic;
 using HBDinosaur_ER_Project.Core;
 using HBDinosaur_ER_Project.Database;
+using HBDinosaur_ER_Project.InventoryRewrite;
 using SingletonPattern_Scripts;
 using UnityEngine;
 using System.Linq;
 
 namespace HBDinosaur_ER_Project.StorageSystem
 {
-    /// <summary>인벤토리, 장비, 창고를 만들어 가지고 저장 자료와 맞춘다.</summary>
+    /// <summary>인벤토리, 장비, 창고를 만들어 가지고 저장 자료에서 읽어 채운다.</summary>
     public class NewStorageManager : Singleton<NewStorageManager>
     {
         private Storage playerInventory;
@@ -24,14 +25,25 @@ namespace HBDinosaur_ER_Project.StorageSystem
 
         public bool IsStorageLoaded => storageLoaded;
 
+        /// <summary>보관함을 저장 자료에서 실제로 읽어 채웠는지 알려 준다. 읽지 못했으면 저장으로 파일을 덮지 않게 하는 데 쓴다.</summary>
+        public bool IsLoadedFromSave { get; private set; }
+
         protected override void Awake()
         {
             base.Awake();
+
+            // 씬마다 놓여 곧 파괴될 중복 객체는 보관함을 만들지 않는다.
+            if (IsDuplicate)
+                return;
+
             CreateStoragesIfNeeded();
         }
 
         private IEnumerator Start()
         {
+            if (IsDuplicate)
+                yield break;
+
             yield return LoadStorageFromDBWhenReady();
         }
 
@@ -42,7 +54,7 @@ namespace HBDinosaur_ER_Project.StorageSystem
 
             storage = new Storage(7, 10);
             playerInventory = new Storage(5, 2);
-            equipmentStorage = new Storage(5, 1);
+            equipmentStorage = new Storage(EquipmentSlotRule.SlotCount, 1);
 
             storagesCreated = true;
         }
@@ -55,28 +67,17 @@ namespace HBDinosaur_ER_Project.StorageSystem
             while (GameDataStore.Instance == null)
                 yield return null;
 
-            SaveManager.Instance.LoadSave(0);
-
             // 최초 로드 시 DB에서 읽어온 데이터를 각 가방에 분배
-            RefreshAllFromDB_Direct(SaveManager.Instance.CurrentStorageData);
+            List<StorageData> rows = SaveManager.Instance.LoadSave(0);
 
+            if (rows != null)
+            {
+                RefreshAllFromDB_Direct(rows);
+                IsLoadedFromSave = true;
+            }
+
+            // 읽지 못했어도 빈 보관함으로 화면은 뜨게 한다. 저장은 IsLoadedFromSave가 막는다.
             storageLoaded = true;
-        }
-
-        /// <summary>
-        /// 인게임 런타임 저장소 데이터를 모두 긁어모아 SaveManager의 리스트를 최신화합니다.
-        /// </summary>
-        public void SaveAllStoragesToMemory()
-        {
-            if (SaveManager.Instance == null) return;
-
-            int currentSaveId = SaveManager.Instance.CurrentSlotId;
-
-            // 데이터 수집 시작
-            List<StorageData> freshData = PrepareCurrentStorageData(currentSaveId);
-
-            // SaveManager의 메모리 버퍼를 최신 데이터로 완전히 교체
-            SaveManager.Instance.CurrentStorageData = freshData;
         }
 
         /// <summary>

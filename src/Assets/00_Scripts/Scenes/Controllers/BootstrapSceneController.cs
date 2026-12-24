@@ -8,10 +8,7 @@ namespace HBDinosaur_ER_Project.SceneSystem
     public class BootstrapSceneController : SceneController
     {
         [SerializeField] private BootstrapUIView bootstrapUI;
-        public override GameScene SceneType { get => GameScene.BootStrap; }
 
-        /// <summary>시작 씬에서는 준비할 것이 없어 아무 일도 하지 않는다.</summary>
-        public override void Initialize(SceneEnterContext context) { }
         /// <summary>제목 연출을 재생한 뒤 타이틀로 넘기며, 화면이 없으면 바로 넘긴다.</summary>
         public override void Enter() 
         {

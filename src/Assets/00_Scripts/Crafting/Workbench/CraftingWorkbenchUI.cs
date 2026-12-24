@@ -1,6 +1,5 @@
-using HBDinosaur_ER_Project.Core;
+using System;
 using HBDinosaur_ER_Project.Crafting.UI;
-using HBDinosaur_ER_Project.InventoryRewrite;
 using HBDinosaur_ER_Project.ItemData;
 using HBDinosaur_ER_Project.StorageSystem;
 using UnityEngine;
@@ -16,6 +15,7 @@ namespace HBDinosaur_ER_Project.Crafting
         [SerializeField] private CraftSelectView selectView;
         [SerializeField] private int defaultItemId;
 
+        private CraftingStorageAdapter storageAdapter;
         private CraftingService craftingService;
         private CraftTreeNode currentRootNode;
 
@@ -25,9 +25,16 @@ namespace HBDinosaur_ER_Project.Crafting
         // 중요: 최초 1회 sub-UI들이 초기화되었는지 확인하는 플래그
         private bool isSubUIInitialized = false;
 
+        // 화면이 열려 있는 동안 바뀜을 지켜보는 보관함들
+        private Storage watchedInventory;
+        private Storage watchedStorage;
+        private bool isTreeDirty;
+
         private void Awake()
         {
-            treeRenderer = GetComponent<CraftTreeRenderer>();
+            if (treeRenderer == null)
+                treeRenderer = GetComponent<CraftTreeRenderer>();
+
             treeBuilder = new CraftTreeBuilder(recipeDatabase);
             // 캐싱용으로 미리 세팅
             currentRootItemId = defaultItemId;
@@ -43,16 +50,14 @@ namespace HBDinosaur_ER_Project.Crafting
                 return;
             }
 
-            Debug.Log($"[CraftingWorkbenchUI] OnEnable - StorageManager={storageManager}", this);
-            Debug.Log($"[CraftingWorkbenchUI] OnEnable - PlayerInventory={storageManager.PlayerInventory}", this);
-            Debug.Log($"[CraftingWorkbenchUI] OnEnable - Storage={storageManager.Storage}", this);
-
             // 2. 열릴 때마다 최신 인벤토리/창고 상태를 반영한 어댑터와 서비스 생성
-            CraftingStorageAdapter storageAdapter = new CraftingStorageAdapter(
+            storageAdapter = new CraftingStorageAdapter(
                 storageManager.PlayerInventory,
                 storageManager.Storage);
 
             craftingService = new CraftingService(storageAdapter);
+
+            Watch(storageManager.PlayerInventory, storageManager.Storage);
 
             // 3. 서브 UI 요소들(SelectView, SearchTable)은 딱 한 번만 콜백을 연결해 줍니다.
             if (!isSubUIInitialized)
@@ -73,37 +78,67 @@ namespace HBDinosaur_ER_Project.Crafting
             }
         }
 
-        private void Start()
+        private void OnDisable()
         {
-            NewStorageManager storageManager = NewStorageManager.Instance;
+            Unwatch();
+        }
 
-            Debug.Log($"[CraftingWorkbenchUI] StorageManager={NewStorageManager.Instance}", this);
-            Debug.Log($"[CraftingWorkbenchUI] PlayerInventory={NewStorageManager.Instance?.PlayerInventory}", this);
-            Debug.Log($"[CraftingWorkbenchUI] Storage={NewStorageManager.Instance?.Storage}", this);
+        private void LateUpdate()
+        {
+            // 제작 한 번에 보관함이 여러 번 바뀌므로, 보유량은 그 프레임의 끝에 한 번만 다시 그린다.
+            if (!isTreeDirty)
+                return;
 
-            CraftingStorageAdapter storageAdapter = new CraftingStorageAdapter(
-                NewStorageManager.Instance.PlayerInventory,
-                NewStorageManager.Instance.Storage);
+            isTreeDirty = false;
 
-            craftingService = new CraftingService(storageAdapter);
+            if (currentRootNode != null)
+                ShowCurrentTree();
+        }
 
-            if (selectView != null)
-                selectView.Initialize(OnClick_Craft);
+        private void Watch(Storage inventory, Storage storage)
+        {
+            Unwatch();
 
-            if (searchTable != null)
-                searchTable.Initialize(ShowTree, recipeDatabase);
+            watchedInventory = inventory;
+            watchedStorage = storage;
 
-            if(defaultItemId >0)
-                ShowTree(defaultItemId);
+            if (watchedInventory != null)
+                watchedInventory.Changed += MarkTreeDirty;
+
+            if (watchedStorage != null)
+                watchedStorage.Changed += MarkTreeDirty;
+        }
+
+        private void Unwatch()
+        {
+            if (watchedInventory != null)
+                watchedInventory.Changed -= MarkTreeDirty;
+
+            if (watchedStorage != null)
+                watchedStorage.Changed -= MarkTreeDirty;
+
+            watchedInventory = null;
+            watchedStorage = null;
+            isTreeDirty = false;
+        }
+
+        private void MarkTreeDirty()
+        {
+            isTreeDirty = true;
         }
 
         /// <summary>해당 아이템의 재료 나무를 그리고 정보 창을 바꾼다.</summary>
         public void ShowTree(int rootItemId)
         {
             currentRootItemId = rootItemId;
+            isTreeDirty = false;
+
+            Func<int, int> getOwnedCount = null;
+            if (storageAdapter != null)
+                getOwnedCount = storageAdapter.GetTotalItemCount;
 
             currentRootNode = treeBuilder.BuildTree(rootItemId);
-            treeRenderer.Render(currentRootNode, craftingService, OnNodeClicked);
+            treeRenderer.Render(currentRootNode, getOwnedCount, OnNodeClicked);
             if (selectView != null)
             {
                 ItemDataStruct? data = ItemDatabase.Instance.GetItemByID(rootItemId);
@@ -124,79 +159,13 @@ namespace HBDinosaur_ER_Project.Crafting
         {
             ShowTree(currentRootItemId);
         }
-        /// <summary>재료가 충분하면 현재 아이템을 만들고 보관함 화면을 새로 그린다.</summary>
+        /// <summary>재료가 충분하면 현재 아이템을 만든다. 바뀐 보유량은 보관함의 알림을 받아 다시 그린다.</summary>
         public void OnClick_Craft()
         {
-            if (craftingService == null)
-            {
-                Debug.LogError("[CraftingWorkbenchUI] CraftingService is null.", this);
+            if (craftingService == null || currentRootNode == null)
                 return;
-            }
 
-            if (currentRootNode == null)
-            {
-                Debug.LogWarning("[CraftingWorkbenchUI] Current root node is null.", this);
-                return;
-            }
-
-            Debug.Log($"[CraftingWorkbenchUI] Try craft itemId={currentRootNode.ItemId}, amount={currentRootNode.ResultAmount}", this);
-
-            var requiredItems = craftingService.GetRequiredItems(currentRootNode);
-
-            Debug.Log("[CraftingWorkbenchUI] Required materials:", this);
-
-            foreach (var pair in requiredItems)
-            {
-                int itemId = pair.Key;
-                int requiredAmount = pair.Value;
-                int ownedAmount = craftingService.GetTotalItemCount(itemId);
-
-                Debug.Log($"- ItemId={itemId}, Required={requiredAmount}, Owned={ownedAmount}", this);
-            }
-
-            var missingItems = craftingService.GetMissingItems(currentRootNode);
-
-            if (missingItems.Count > 0)
-            {
-                Debug.LogWarning("[CraftingWorkbenchUI] Craft failed. Missing materials:", this);
-
-                foreach (var pair in missingItems)
-                {
-                    Debug.LogWarning($"- ItemId={pair.Key}, Missing={pair.Value}", this);
-                }
-
-                return;
-            }
-
-            bool success = craftingService.TryCraft(currentRootNode);
-
-            if (!success)
-            {
-                Debug.LogWarning($"[CraftingWorkbenchUI] Craft failed during consume/add. itemId={currentRootNode.ItemId}", this);
-                return;
-            }
-
-            Debug.Log($"[CraftingWorkbenchUI] Craft success. itemId={currentRootNode.ItemId}, amount={currentRootNode.ResultAmount}", this);
-
-            if (UIItemMoveManager.Instance != null)
-            {
-                // UIItemMoveManager에서 인벤토리 어댑터를 가져옵니다.
-                var invContainer = UIItemMoveManager.Instance.GetContainer(ItemContainerType.Inventory);
-                if (invContainer != null)
-                {
-                    invContainer.RefreshUI(); // 화면의 인벤토리 슬롯들을 다시 그립니다.
-                    Debug.Log("[CraftingWorkbenchUI] Inventory UI Refreshed via MoveManager.");
-                }
-
-                // 혹시 창고(Storage) 재료도 쓰였다면 창고 UI도 함께 새로고침해 줍니다.
-                var storageContainer = UIItemMoveManager.Instance.GetContainer(ItemContainerType.Storage);
-                if (storageContainer != null && UIItemMoveManager.Instance.IsUIOpen(ItemContainerType.Storage))
-                {
-                    storageContainer.RefreshUI();
-                }
-            }
-
-            ShowCurrentTree();
+            craftingService.TryCraft(currentRootNode);
         }
     }
 }

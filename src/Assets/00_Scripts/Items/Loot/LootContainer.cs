@@ -22,10 +22,21 @@ namespace HBDinosaur_ER_Project.ItemLogic
         private Coroutine checkPlayerDistance;
         private LootRuntime _lootRuntime;
 
+        private bool hasStarted;
+
         private void Start()
         {
-            // 씬에 바로 놓은 상자는 채워 주는 곳이 없어 스스로 채운다.
+            hasStarted = true;
+
+            // 씬에 바로 놓았거나 풀에서 처음 꺼낸 상자는 채워 주는 곳이 없어 스스로 채운다.
             if (lootStorage == null)
+                Refill();
+        }
+
+        private void OnEnable()
+        {
+            // 풀에 돌아갔다 다시 나온 상자는 내용물이 비어 있어, 켜질 때 스스로 새로 채운다. 처음 켜질 때는 Start가 채운다.
+            if (hasStarted && lootStorage == null)
                 Refill();
         }
 
@@ -34,12 +45,19 @@ namespace HBDinosaur_ER_Project.ItemLogic
             // 꺼지면 거리 확인도 함께 멈추므로, 이 상자를 보여 주던 창은 여기서 닫는다.
             checkPlayerDistance = null;
 
-            if (lootStorage == null || NewUIManager.Instance == null)
+            if (lootStorage == null)
                 return;
 
-            TargetInventoryHud window = NewUIManager.Instance.Get<TargetInventoryHud>(UIPanelId.TargetInventory);
-            if (window != null && window.TargetStorage == lootStorage)
-                window.Close();
+            if (NewUIManager.Instance != null)
+            {
+                TargetInventoryHud window = NewUIManager.Instance.Get<TargetInventoryHud>(UIPanelId.TargetInventory);
+                if (window != null && window.TargetStorage == lootStorage)
+                    window.Close();
+            }
+
+            // 스스로 꺼졌으면 풀에 돌아간 것이므로 내용물을 버린다. 구역과 함께 꺼진 상자는 내용물을 지킨다.
+            if (!gameObject.activeSelf)
+                lootStorage = null;
         }
 
         /// <summary>상자를 생성 지점에 놓고 그 종류의 전리품으로 채운다.</summary>
@@ -76,9 +94,9 @@ namespace HBDinosaur_ER_Project.ItemLogic
 
             int index = 0;
 
-            foreach (var entry in items)
+            foreach (var drop in items)
             {
-                if (entry.itemId < 0 || entry.amount <= 0)
+                if (drop.ItemId < 0 || drop.Amount <= 0)
                     continue;
 
                 int x = index % lootStorage.Width;
@@ -87,12 +105,7 @@ namespace HBDinosaur_ER_Project.ItemLogic
                 if (!lootStorage.IsValidPosition(x, y))
                     break;
 
-                var slot = lootStorage.GetSlot(x, y);
-                if (slot == null)
-                    continue;
-
-                slot.ItemId = entry.itemId;
-                slot.Amount = entry.amount;
+                lootStorage.SetItem(x, y, drop.ItemId, drop.Amount);
 
                 index++;
             }
@@ -107,10 +120,6 @@ namespace HBDinosaur_ER_Project.ItemLogic
         /// <summary>상자 창과 소리를 열고 플레이어가 멀어지면 창을 닫는다.</summary>
         public void Interact()
         {
-            float dist = Vector3.Distance(gameObject.transform.position, player.transform.position);
-
-            if (dist > 200f) return;
-
             if (lootStorage == null)
             {
                 Debug.LogWarning("lootStorage가 null입니다.");
@@ -132,7 +141,11 @@ namespace HBDinosaur_ER_Project.ItemLogic
                 dist = Vector3.Distance(gameObject.transform.position, player.transform.position);
                 if (dist > rootDist)
                 {
-                    NewUIManager.Instance.Close(UIPanelId.TargetInventory);
+                    // 그 사이 다른 상자를 열었으면 그 상자의 창은 닫지 않는다.
+                    TargetInventoryHud window = NewUIManager.Instance.Get<TargetInventoryHud>(UIPanelId.TargetInventory);
+                    if (window != null && window.TargetStorage == lootStorage)
+                        window.Close();
+
                     checkPlayerDistance = null;
                     yield break;
                 }

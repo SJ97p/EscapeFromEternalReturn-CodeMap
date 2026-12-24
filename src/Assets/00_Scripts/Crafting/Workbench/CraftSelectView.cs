@@ -107,9 +107,11 @@ namespace HBDinosaur_ER_Project.Crafting.UI
                 Destroy(statRoot.GetChild(i).gameObject);
             }
         }
-        /// <summary>이름, 설명, 아이콘, 배경색을 비우며 능력치 글은 남긴다.</summary>
+        /// <summary>이름, 설명, 아이콘, 배경색과 능력치 글을 비운다.</summary>
         public void Clear()
         {
+            ClearStats();
+
             if (nameText != null)
                 nameText.text = string.Empty;
 
@@ -129,6 +131,8 @@ namespace HBDinosaur_ER_Project.Crafting.UI
 
         private void ShowUnknown(int itemId)
         {
+            ClearStats();
+
             if (nameText != null)
                 nameText.text = $"Item {itemId}";
 

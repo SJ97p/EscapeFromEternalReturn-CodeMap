@@ -30,6 +30,8 @@ namespace HBDinosaur_ER_Project.UI
         protected override void Awake()
         {
             base.Awake();
+            if (IsDuplicate) return;
+
             BuildPanelMap();
             SceneManager.sceneLoaded += OnSceneLoaded;
         }

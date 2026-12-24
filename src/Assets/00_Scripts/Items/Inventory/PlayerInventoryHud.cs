@@ -4,14 +4,14 @@ using HBDinosaur_ER_Project.UI;
 
 namespace HBDinosaur_ER_Project.InventoryRewrite
 {
-    /// <summary>플레이어 인벤토리 칸 열 개를 만들고 새로 그린다.</summary>
+    /// <summary>플레이어 인벤토리의 칸을 만들고 인벤토리가 바뀌면 새로 그린다.</summary>
     public class PlayerInventoryHud : UIPanel
     {
         [SerializeField] private Transform slotRoot;
         [SerializeField] private InventorySlotView slotPrefab;
 
         private InventorySlotView[] slotViews;
-
+        private Storage inventory;
 
         public InventoryContainerAdapter ContainerAdapter { get; private set; }
         private bool initialized;
@@ -26,31 +26,28 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
                 return;
             }
 
-            ContainerAdapter = new InventoryContainerAdapter(storage, this);
-            UIItemMoveManager.Instance.RegisterContainer(ContainerAdapter);
-            CreateSlots(10);
+            inventory = storage;
+            ContainerAdapter = new InventoryContainerAdapter(storage);
+            UIItemMoveManager.Instance.RegisterContainer(ContainerAdapter, this);
+            CreateSlots(storage.Width, storage.Height);
             RefreshAll();
 
+            inventory.Changed += RefreshAll;
             initialized = true;
-            //  초기화가 끝난 시점에 만약 이 UI가 이미 켜져 있는 상태라면 매니저에 확실히 등록해 줌
-            if (gameObject.activeInHierarchy)
-            {
-                UIItemMoveManager.Instance.SetUIActive(ContainerAdapter.ContainerType, true);
-            }
         }
 
-        private void CreateSlots(int count)
+        private void CreateSlots(int width, int height)
         {
-            slotViews = new InventorySlotView[count];
+            slotViews = new InventorySlotView[width * height];
 
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < slotViews.Length; i++)
             {
                 var view = Instantiate(slotPrefab, slotRoot);
 
-                int x = i % 5;
-                int y = i / 5;
+                int x = i % width;
+                int y = i / width;
 
-                view.Initialize(x, y);
+                view.Initialize(x, y, ContainerAdapter);
                 slotViews[i] = view;
             }
         }
@@ -58,6 +55,9 @@ namespace HBDinosaur_ER_Project.InventoryRewrite
         // 씬이 바뀌며 열린 채 사라져도, 없는 보관함으로 아이템이 옮겨 가지 않게 한다.
         private void OnDestroy()
         {
+            if (inventory != null)
+                inventory.Changed -= RefreshAll;
+
             if (UIItemMoveManager.Instance != null)
                 UIItemMoveManager.Instance.ReleaseContainer(ContainerAdapter);
         }

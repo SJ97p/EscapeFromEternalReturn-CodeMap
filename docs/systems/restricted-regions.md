@@ -32,7 +32,7 @@ flowchart TD
 3. 연구소는 금지구역도, 탈출할 수 있는 지역도 되지 않습니다.
 4. 탐험이 끝나면 상태를 거둡니다. 다음 탐험은 새로 시작합니다.
 
-지역 수와 늘리는 수는 탐험 씬의 `InGameSceneController`에서 정합니다.
+겹치지 않게 뽑는 계산은 `Core`의 `RandomSubset`이 맡습니다. 지역 수와 늘리는 수는 탐험 씬의 `InGameSceneController`에서 정합니다.
 
 ## 지역 활성화와 나눈 까닭
 
@@ -48,6 +48,6 @@ flowchart TD
 - [RegionRestrictions](../../src/Assets/00_Scripts/Exploration/Zones/RegionRestrictions.cs): 규칙과 답
 - [ZoneState](../../src/Assets/00_Scripts/Exploration/Zones/ZoneState.cs): 지역 상태의 이름
 - [RestrictedZoneCountdown](../../src/Assets/00_Scripts/Exploration/Zones/RestrictedZoneCountdown.cs): 버틸 시간
-- [InGameSceneController](../../src/Assets/00_Scripts/Scenes/Controllers/InGameSceneController.cs): 만들고 거두는 곳
+- [InGameSceneController](../../src/Assets/00_Scripts/Scenes/Controllers/InGameSceneController.cs): 만들고 거두는 곳, 단계가 바뀔 때 금지구역을 늘리도록 잇는 곳
 
 하이퍼루프, 지역 음성, 지도 코드는 공개 범위에 넣지 않았습니다.

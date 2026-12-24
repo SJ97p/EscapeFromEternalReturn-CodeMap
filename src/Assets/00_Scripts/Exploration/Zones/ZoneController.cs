@@ -21,9 +21,13 @@ namespace HBDinosaur_ER_Project.ZoneSystem
         {
             activeRegionSelector = new ActiveRegionSelector(regionGraph);
 
-            // 1. 내부 맵 초기화
-            var zones = GetComponentsInChildren<Zone>(true);
-            regionZoneMap = zones.ToDictionary(z => z.RegionType, z => z);
+            // 1. 내부 맵 초기화. 씬에 저장된 목록이 비어 있어도 되도록 자식 구역에서 만들고, 같은 지역이 겹치면 첫 구역만 쓴다.
+            regionZoneMap = new Dictionary<Region, Zone>();
+            foreach (Zone zone in GetComponentsInChildren<Zone>(true))
+            {
+                if (!regionZoneMap.ContainsKey(zone.RegionType))
+                    regionZoneMap.Add(zone.RegionType, zone);
+            }
 
             // 2. [핵심] 플레이어 트래커를 가장 먼저 찾아서 할당합니다.
             var playerObj = GameObject.FindGameObjectWithTag("Player");
@@ -53,11 +57,8 @@ namespace HBDinosaur_ER_Project.ZoneSystem
             HashSet<Region> initialRegions = activeRegionSelector.Select(currentRegion);
 
             // 전부 끄기
-            foreach (var entry in regionZones)
-            {
-                if (entry.zone != null)
-                    entry.zone.gameObject.SetActive(false);
-            }
+            foreach (Zone zone in regionZoneMap.Values)
+                zone.gameObject.SetActive(false);
 
             // 필요한 것만 켜기
             foreach (Region region in initialRegions)
@@ -75,7 +76,6 @@ namespace HBDinosaur_ER_Project.ZoneSystem
             if (useZoneOptimization && playerRegionTracker != null)
             {
                 playerRegionTracker.OnRegionChanged += HandleRegionChanged;
-                Debug.Log("RegionTracker 구독 완료");
             }
         }
 
@@ -89,6 +89,10 @@ namespace HBDinosaur_ER_Project.ZoneSystem
         }
         private void HandleRegionChanged(Region region)
         {
+            // 발밑 바닥을 놓쳐 지역 밖이 된 동안에는 켜 둔 구역을 그대로 둔다.
+            if (region == Region.None)
+                return;
+
             HashSet<Region> regions = activeRegionSelector.Select(region);
             UpdateZones(regions);
         }
@@ -107,8 +111,6 @@ namespace HBDinosaur_ER_Project.ZoneSystem
 
             HashSet<Region> regionsToDisable = new(activeRegions);
             regionsToDisable.ExceptWith(nextRegions);
-
-            Debug.Log($"[ZoneController] nextRegions: {string.Join(", ", nextRegions.Select(r => r.ToString()))}");
 
             foreach (Region region in regionsToEnable)
             {

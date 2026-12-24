@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.Linq;
+using HBDinosaur_ER_Project.Core.Sampling;
 using HBDinosaur_ER_Project.Monster;
 using HBDinosaur_ER_Project.ZoneSystem;
 using UnityEngine;
@@ -18,30 +18,15 @@ namespace HBDinosaur_ER_Project.Database
         public MonsterSpawnPointData monsterData;
         public ItemContainerSpawnPointData itemBoxData;
 
-        private bool _isLoaded = false;
-        private void OnValidate()
-        {
-            if (!_isLoaded) return;
-            if (gameObject.transform.parent.TryGetComponent<Zone>(out var zone))
-            {
-                region = zone.RegionType;
-            }           
-        }
-
-        private void Start()
-        {
-            _isLoaded = true;
-        }
-
-        /// <summary>가중치로 몬스터 종류를 골라 생성 정보 두 개를 만들고 표시를 끈다.</summary>
+        /// <summary>가중치로 몬스터 종류를 골라 생성 정보 두 개를 만들고 표시를 끈다. 표가 비어 있으면 표시에 정해 둔 종류를 쓴다.</summary>
         public void Init(ZoneMonsterSpawnTable spawnTable)
         {
             _spawnTable = spawnTable;
-            _monsterType = GetRandomMonsterType(_spawnTable.Weights);
+            _monsterType = PickMonsterType(spawnTable != null ? spawnTable.Weights : null, _monsterType);
             SpawnMonsterByType(_monsterType);
             gameObject.SetActive(false);
         }
-        /// <summary>몬스터를 만들지는 않고 표시 좌우에 둘 생성 정보 두 개를 더한다.</summary>
+        /// <summary>몬스터를 만들지는 않고 표시 좌우에 둘 생성 정보 두 개로 목록을 새로 채운다.</summary>
         public void SpawnMonsterByType(MonsterType monsterType)
         {
             _monsterType = monsterType;
@@ -50,13 +35,15 @@ namespace HBDinosaur_ER_Project.Database
             Vector3 leftPos = center + Vector3.left * 1f;
             Vector3 rightPos = center + Vector3.right * 1f;
 
+            _monsterSpawnPoints.Clear();
+
             _monsterSpawnPoints.Add(new MonsterSpawnPointData(
-    monsterType,
-    region,
-    leftPos,
-    transform.rotation,
-    transform.localScale
-));
+                monsterType,
+                region,
+                leftPos,
+                transform.rotation,
+                transform.localScale
+            ));
 
             _monsterSpawnPoints.Add(new MonsterSpawnPointData(
                 monsterType,
@@ -65,33 +52,28 @@ namespace HBDinosaur_ER_Project.Database
                 transform.rotation,
                 transform.localScale
             ));
-
-            
         }
-        private MonsterType GetRandomMonsterType(List<MonsterSpawnWeight> weights)
-        {
-            int totalWeight = weights.Where(x => x.Weight > 0).Sum(x => x.Weight);
 
-            if (totalWeight <= 0)
+        private static MonsterType PickMonsterType(List<MonsterSpawnWeight> weights, MonsterType fallback)
+        {
+            if (weights == null || weights.Count == 0)
+            {
+                Debug.LogWarning("MonsterSpawnPoint : 가중치 표가 비어 있습니다.");
+                return fallback;
+            }
+
+            List<int> values = new List<int>(weights.Count);
+            foreach (MonsterSpawnWeight entry in weights)
+                values.Add(entry.Weight);
+
+            int index = WeightedPick.Index(values, Random.value);
+            if (index < 0)
             {
                 Debug.LogWarning("MonsterSpawner : totalWeight가 0 이하입니다.");
                 return weights[0].MonsterType;
             }
 
-            int randomValue = Random.Range(0, totalWeight);
-
-            foreach (var entry in weights)
-            {
-                if (entry.Weight <= 0)
-                    continue;
-
-                if (randomValue < entry.Weight)
-                    return entry.MonsterType;
-
-                randomValue -= entry.Weight;
-            }
-
-            return weights[weights.Count - 1].MonsterType;
+            return weights[index].MonsterType;
         }
     }
 

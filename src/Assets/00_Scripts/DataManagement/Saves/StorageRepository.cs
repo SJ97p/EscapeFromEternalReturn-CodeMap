@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace HBDinosaur_ER_Project.Database
 {
-    /// <summary>보관 아이템을 데이터베이스에서 읽고 추가하고 지운다.</summary>
+    /// <summary>보관 아이템을 데이터베이스에서 읽고 추가하며 저장 슬롯 단위로 바꿔 넣는다.</summary>
     public class StorageRepository : IRepository<StorageData>
     {
         private readonly DBLoader _dbLoader;
@@ -66,16 +66,28 @@ namespace HBDinosaur_ER_Project.Database
         /// <summary>아무 일도 하지 않는 빈 구현이다.</summary>
         public void Delete(int data) { }
 
-        /// <summary>해당 저장 슬롯의 보관 아이템을 모두 지운다.</summary>
-        public void DeleteAllBySaveId(int saveId)
+        /// <summary>해당 저장 슬롯의 보관 아이템을 한 트랜잭션으로 지우고 새 목록으로 바꿔 넣는다. 연결이 없거나 중간에 실패하면 아무것도 바꾸지 않고 거짓을 준다.</summary>
+        public bool ReplaceAllBySaveId(int saveId, IEnumerable<StorageData> items)
         {
             var db = _dbLoader.GetConnection(_dbKey);
-            if (db == null) return;
+            if (db == null) return false;
 
-            var rows = db.Table<StorageItem>().Where(x => x.SaveId == saveId).ToList();
-            foreach (var row in rows)
+            try
             {
-                db.Delete(row);
+                db.RunInTransaction(() =>
+                {
+                    db.Table<StorageItem>().Delete(x => x.SaveId == saveId);
+
+                    foreach (StorageData data in items)
+                        db.Insert(ToRow(data));
+                });
+
+                return true;
+            }
+            catch (SQLiteException exception)
+            {
+                Debug.LogWarning($"[StorageRepository] {saveId}번 슬롯 저장이 실패해 되돌렸습니다: {exception.Message}");
+                return false;
             }
         }
 
@@ -85,7 +97,12 @@ namespace HBDinosaur_ER_Project.Database
             var db = _dbLoader.GetConnection(_dbKey);
             if (db == null) return;
 
-            var row = new StorageItem
+            db.Insert(ToRow(data));
+        }
+
+        private static StorageItem ToRow(StorageData data)
+        {
+            return new StorageItem
             {
                 StorageType = (int)data.StorageType,
                 SaveId = data.SaveId,
@@ -94,7 +111,6 @@ namespace HBDinosaur_ER_Project.Database
                 X = data.X,
                 Y = data.Y
             };
-            db.Insert(row);
         }
 
         // ★ [추가] 특정 세이브 슬롯(SaveId)의 데이터만 가져오는 메서드

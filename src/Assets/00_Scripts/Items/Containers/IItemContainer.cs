@@ -31,8 +31,5 @@ namespace HBDinosaur_ER_Project.UI.DragDrop
         bool HandleDrop(UIDragPayload payload, int toX, int toY);
         /// <summary>클릭한 칸의 아이템을 처리하고 성공 여부를 알려 준다.</summary>
         bool HandleClick(int x, int y);
-
-        /// <summary>보관함 화면을 현재 내용으로 다시 그린다.</summary>
-        void RefreshUI();
     }
 }

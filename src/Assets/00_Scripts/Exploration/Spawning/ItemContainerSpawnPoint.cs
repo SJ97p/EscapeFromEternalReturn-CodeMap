@@ -13,25 +13,6 @@ namespace HBDinosaur_ER_Project.Database
 
         public ItemContainerSpawnPointData SpawnPointData { get; private set; }
 
-        private bool isLoaded;
-
-        private void OnValidate()
-        {
-            if (!isLoaded)
-                return;
-
-            if (transform.parent != null &&
-                transform.parent.TryGetComponent<Zone>(out Zone zone))
-            {
-                region = zone.RegionType;
-            }
-        }
-
-        private void Start()
-        {
-            isLoaded = true;
-        }
-
         /// <summary>표시의 위치로 상자 생성 정보를 만들고 표시를 끈다.</summary>
         public void Init()
         {

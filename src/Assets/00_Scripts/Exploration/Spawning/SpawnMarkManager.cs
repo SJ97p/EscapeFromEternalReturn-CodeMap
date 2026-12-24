@@ -5,17 +5,15 @@ using UnityEngine;
 
 namespace HBDinosaur_ER_Project.Core
 {
-    /// <summary>씬의 몬스터 생성 표시를 모아 내준다.</summary>
+    /// <summary>씬에 놓여 있지만 표시를 모으지 않아 하는 일이 없다.</summary>
     public class SpawnMarkManager : MonoBehaviour
     {
         private List<MonsterSpawnPoint> _markers = new();
         private void Start()
         {
-            _markers = FindObjectsByType<MonsterSpawnPoint>(FindObjectsSortMode.None).ToList();
-            Debug.Log(_markers.Count);
         }
 
-        /// <summary>시작할 때 모아 둔 몬스터 생성 표시 목록을 준다.</summary>
+        /// <summary>몬스터 생성 표시 목록을 준다. 모으는 곳이 없어 늘 비어 있다.</summary>
         public List<MonsterSpawnPoint> GetPoints()
         {
             return _markers;

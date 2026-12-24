@@ -11,11 +11,9 @@ using UnityEngine;
 
 namespace HBDinosaur_ER_Project.SceneSystem
 {
-    /// <summary>탐험 씬을 시작하며 금지구역을 만들고, 플레이어가 죽으면 소지품을 비워 저장한다.</summary>
+    /// <summary>탐험 씬을 시작하며 시간을 흐르게 하고 금지구역을 만들며, 플레이어가 죽으면 소지품을 비워 저장한다.</summary>
     public class InGameSceneController : SceneController
     {
-        public override GameScene SceneType { get => GameScene.InGame; }
-
         [SerializeField] private EquipmentHud equipHud;
         [SerializeField] private PlayerInventoryHud inventoryHud;
 
@@ -23,7 +21,6 @@ namespace HBDinosaur_ER_Project.SceneSystem
         [SerializeField] private List<Region> excludeRegions = new() { Region.None, Region.Laboratory };
         [SerializeField] private int restrictedCountPerCycle = 1;
         [SerializeField] private int escapeableRegionsCount = 5;
-        private bool isUIInitialized = false;
         private bool isEntered = false;
 
         private RegionRestrictions regions;
@@ -34,6 +31,7 @@ namespace HBDinosaur_ER_Project.SceneSystem
         {
             Application.wantsToQuit += OnWantsToQuit;
             AnimationEventBus.OnDead += HandlePlayerDead;
+            TimeManager.Instance.OnStateChanged += regions.RestrictMore;
         }
 
         private void OnDisable()
@@ -53,9 +51,6 @@ namespace HBDinosaur_ER_Project.SceneSystem
 
             NewStorageManager.Instance.LoseCarriedItems();
             SaveManager.Instance.SaveCurrentSave();
-
-            inventoryHud.RefreshAll();
-            equipHud.RefreshAll();
         }
 
         private bool OnWantsToQuit()
@@ -77,15 +72,21 @@ namespace HBDinosaur_ER_Project.SceneSystem
             Application.Quit();
         }
 
+        // 탐험 한 판의 금지구역과 시간은 이 씬 담당자가 있는 동안만 돈다.
         private void Awake()
         {
             regions = new RegionRestrictions(excludeRegions, restrictedCountPerCycle, escapeableRegionsCount);
             regions.Begin();
+
+            TimeManager.Instance.BeginRun();
         }
 
         private void OnDestroy()
         {
             regions.End();
+
+            if (TimeManager.Instance != null)
+                TimeManager.Instance.EndRun();
         }
 
         private IEnumerator Start()
@@ -94,9 +95,6 @@ namespace HBDinosaur_ER_Project.SceneSystem
             // 하지만 에디터에서 바로 시작했다면 Enter()가 호출되지 않아 기동되지 않으므로, 
             // 한 프레임만 쉬고 스스로 Enter()를 때려줍니다.
             yield return null;
-
-            // 씬이 열릴 때 나오는 첫 알림은 단계가 바뀐 것이 아니므로, 그 뒤부터 받는다.
-            TimeManager.Instance.OnStateChanged += regions.RestrictMore;
 
             NewUIManager.Instance.Close(UIPanelId.HyperloopUI);
             NewUIManager.Instance.Close(UIPanelId.Minimap);
@@ -117,39 +115,7 @@ namespace HBDinosaur_ER_Project.SceneSystem
 
             base.Enter();
 
-            // 씬에 들어왔을 때, 기존에 켜져 있던 플래그를 초기화 (씬 재진입 대비)
-            isUIInitialized = false;
-
-            // 데이터가 준비될 때까지 기다렸다가 UI를 켜는 코루틴을 StartCoroutine으로 실행
-            StartCoroutine(WaitAndInitUI());
-        }
-        private IEnumerator WaitAndInitUI()
-        {
-            // 1. 스토리지 데이터가 준비될 때까지 안전하게 대기
-            yield return WaitUntilStorageReady();
-
-            // 2. 준비 완료 후 초기화 실행
-            InitUI();
-        }
-
-        private IEnumerator WaitUntilStorageReady()
-        {
-            while (NewStorageManager.Instance == null ||
-                   !NewStorageManager.Instance.IsStorageLoaded)
-            {
-                yield return null;
-            }
-        }
-
-        private void InitUI()
-        {
-            if (isUIInitialized)
-                return;
-
-            equipHud.Init(NewStorageManager.Instance.EquipmentStorage);
-            inventoryHud.Init(NewStorageManager.Instance.PlayerInventory);
-
-            isUIInitialized = true;
+            StartCoroutine(StorageHudBinding.BindWhenReady(equipHud, inventoryHud));
         }
 
         /// <summary>지금 상태를 저장하고 로비 씬으로 넘어간다.</summary>

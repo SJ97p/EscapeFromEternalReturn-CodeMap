@@ -9,7 +9,9 @@ namespace HBDinosaur_ER_Project.UI
     {
         [SerializeField] private Slider hpFill;
 
+        private float hp;
         private float maxHp;
+        private bool hasHp;
 
         private void OnEnable()
         {
@@ -17,20 +19,32 @@ namespace HBDinosaur_ER_Project.UI
             StateEventBus.OnMaxHpChanged += UpdateMaxHp;
         }
 
+        private void OnDisable()
+        {
+            StateEventBus.OnHpChanged -= UpdateHpBar;
+            StateEventBus.OnMaxHpChanged -= UpdateMaxHp;
+        }
+
         private void UpdateMaxHp(float maxHp)
         {
             this.maxHp = maxHp;
+            Redraw();
         }
 
         private void UpdateHpBar(float hp)
         {
-            hpFill.value = hp / maxHp;
+            this.hp = hp;
+            hasHp = true;
+            Redraw();
         }
 
-        private void OnDestroy()
+        // 체력을 아직 못 받았거나 최대 체력이 0이면 비율을 낼 수 없어 그리지 않는다.
+        private void Redraw()
         {
-            StateEventBus.OnHpChanged -= UpdateHpBar;
-            StateEventBus.OnMaxHpChanged -= UpdateMaxHp;
+            if (!hasHp || maxHp <= 0f)
+                return;
+
+            hpFill.value = hp / maxHp;
         }
     }
 }

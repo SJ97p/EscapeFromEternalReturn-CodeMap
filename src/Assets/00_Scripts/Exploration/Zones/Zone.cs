@@ -17,9 +17,6 @@ namespace HBDinosaur_ER_Project.ZoneSystem
         [SerializeField] private Transform _itemContainerRoot;
         [SerializeField] private ZoneMonsterSpawnTable _spawnTable;
 
-        private List<GameObject> _activateMonster = new();
-        private List<GameObject> _activateContainer = new();
-
         private ItemContainerSpawner _itemContainerSpawner;
         private MonsterSpawner _monsterSpawner;
         private List<MonsterSpawnPoint> _monsterMarkers = new();
@@ -48,50 +45,22 @@ namespace HBDinosaur_ER_Project.ZoneSystem
 
         private void SpawnMonster()
         {
-            _activateMonster.Clear();
             foreach (var mark in _monsterMarkers)
             {
                 mark.Init(_spawnTable);
 
-                var monsters = _monsterSpawner.Spawn(mark._monsterSpawnPoints, _monsterRoot);
-
-                _activateMonster.AddRange(monsters);
-
-                foreach (var monsterObj in monsters)
-                {
-                    MonsterController mc = monsterObj.GetComponent<MonsterController>();
-
-                    if (mc != null)
-                    {
-                        mc.OnDead += HandleMonsterDead;
-                    }
-                }
+                _monsterSpawner.Spawn(mark._monsterSpawnPoints, _monsterRoot);
             }
         }
 
         private void SpawnItemContainer()
         {
-            _activateContainer.Clear();
-
             foreach (var mark in _itemMarkers)
             {
                 mark.Init();
 
-                GameObject container = _itemContainerSpawner.SpawnOne(
-                    mark.SpawnPointData,
-                    _itemContainerRoot);
-                if (container == null)
-                    continue;
-
-                _activateContainer.Add(container);
+                _itemContainerSpawner.SpawnOne(mark.SpawnPointData, _itemContainerRoot);
             }
-        }
-
-        private void HandleMonsterDead(MonsterController monster)
-        {
-            monster.OnDead -= HandleMonsterDead;
-
-            _activateMonster.Remove(monster.gameObject);
         }
     }
 }

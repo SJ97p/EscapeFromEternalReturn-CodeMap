@@ -16,13 +16,11 @@ namespace HBDinosaur_ER_Project.InventoryView
         [Header("UI")]
         [SerializeField] private Image imageCooldownProgress;
 
-        private int width = 4;
-        private int height = 3;
         private LootSlotView[] slotViews;
+        private int slotColumns;
         private TargetInventoryContainerAdapter containerAdapter;
         private Storage _targetStorage;
         private LootAutoPickup autoPickup;
-        private bool slotsCreated;
 
         public TargetInventoryContainerAdapter ContainerAdapter => containerAdapter;
         public Storage TargetStorage => _targetStorage;
@@ -40,17 +38,16 @@ namespace HBDinosaur_ER_Project.InventoryView
             Unbind();
 
             _targetStorage = storage;
-
-            // 이 레이아웃의 고정 크기(width, height) 대신 실제 storage의 크기를 따라가도록 수정하는 것이 안전합니다.
-            containerAdapter = new TargetInventoryContainerAdapter(_targetStorage, this, _targetStorage.Width, _targetStorage.Height);
+            containerAdapter = new TargetInventoryContainerAdapter(_targetStorage);
 
             // 2. 매니저에 확실하게 등록
-            UIItemMoveManager.Instance.RegisterContainer(containerAdapter);
+            UIItemMoveManager.Instance.RegisterContainer(containerAdapter, this);
 
-            CreateSlots();
+            EnsureSlots(_targetStorage.Width, _targetStorage.Height);
             BindSlots();
+
+            _targetStorage.Changed += RefreshAll;
             AutoPickup.Start(_targetStorage);
-            RefreshAll();
         }
 
         /// <summary>자동 줍기를 멈추고 상자 보관함 연결과 등록을 지운다.</summary>
@@ -58,34 +55,22 @@ namespace HBDinosaur_ER_Project.InventoryView
         {
             AutoPickup.Stop();
 
+            if (_targetStorage != null)
+                _targetStorage.Changed -= RefreshAll;
+
             // 3. 안전하게 매니저에서 제거 (Instance가 살아있는지 검증)
             if (UIItemMoveManager.Instance != null)
             {
-                UIItemMoveManager.Instance.UnregisterContainer(ItemContainerType.Loot);
+                UIItemMoveManager.Instance.ReleaseContainer(containerAdapter);
             }
 
             _targetStorage = null;
             containerAdapter = null;
-
-            RefreshAll();
-        }
-        protected virtual void OnEnable()
-        {
-            // UI가 화면에 켜질 때 매니저에게 "나 지금 열렸어!" 라고 알림
-            if (UIItemMoveManager.Instance != null)
-            {
-                UIItemMoveManager.Instance.SetUIActive(ItemContainerType.Loot, true);
-            }
         }
 
         /// <summary>창을 닫으면서 자동 줍기를 멈추고 상자 연결을 끊는다.</summary>
         public override void Close()
         {
-            // Close가 호출될 때도 확실하게 꺼짐 상태 전파 및 언바인드
-            if (UIItemMoveManager.Instance != null)
-            {
-                UIItemMoveManager.Instance.SetUIActive(ItemContainerType.Loot, false);
-            }
             Unbind();
             base.Close();
         }
@@ -93,46 +78,36 @@ namespace HBDinosaur_ER_Project.InventoryView
         // 씬이 바뀌며 열린 채 사라져도, 없는 보관함으로 아이템이 옮겨 가지 않게 한다.
         private void OnDestroy()
         {
-            if (UIItemMoveManager.Instance == null)
-                return;
+            if (_targetStorage != null)
+                _targetStorage.Changed -= RefreshAll;
 
-            UIItemMoveManager.Instance.ReleaseContainer(containerAdapter);
-            UIItemMoveManager.Instance.SetUIActive(ItemContainerType.Loot, false);
+            if (UIItemMoveManager.Instance != null)
+                UIItemMoveManager.Instance.ReleaseContainer(containerAdapter);
         }
 
-        private void CreateSlots()
+        // 칸은 연결한 보관함의 크기대로 만들고, 크기가 같은 동안 다시 쓴다.
+        private void EnsureSlots(int width, int height)
         {
-            if (slotsCreated)
+            if (slotViews != null && slotColumns == width && slotViews.Length == width * height)
                 return;
 
-            int count = width * height;
-            slotViews = new LootSlotView[count];
-
-            for (int i = 0; i < count; i++)
+            if (slotViews != null)
             {
-                LootSlotView view = Instantiate(slotPrefab, slotRoot);
-
-                int x = i % width;
-                int y = i / width;
-
-                view.Init(x, y, containerAdapter);
-                slotViews[i] = view;
+                foreach (LootSlotView view in slotViews)
+                    Destroy(view.gameObject);
             }
 
-            slotsCreated = true;
+            slotColumns = width;
+            slotViews = new LootSlotView[width * height];
+
+            for (int i = 0; i < slotViews.Length; i++)
+                slotViews[i] = Instantiate(slotPrefab, slotRoot);
         }
 
         private void BindSlots()
         {
-            if (slotViews == null)
-                return;
-
             for (int i = 0; i < slotViews.Length; i++)
-            {
-                int x = i % width;
-                int y = i / width;
-                slotViews[i].Init(x, y, containerAdapter);
-            }
+                slotViews[i].Init(i % slotColumns, i / slotColumns, containerAdapter);
         }
 
         /// <summary>전달받은 상자 보관함을 창에 연결한다.</summary>

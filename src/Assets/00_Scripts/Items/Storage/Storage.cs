@@ -1,19 +1,20 @@
+using System;
 using System.Collections.Generic;
 using HBDinosaur_ER_Project.Database;
 using HBDinosaur_ER_Project.ItemData;
-using SingletonPattern_Scripts;
 using UnityEngine;
 
 namespace HBDinosaur_ER_Project.StorageSystem
 {
-    /// <summary>격자 칸에 아이템과 수량을 담고 더하기, 빼기, 저장 변환을 한다.</summary>
+    /// <summary>격자 칸에 아이템과 수량을 담고 더하기, 빼기, 저장 변환을 하며 내용이 바뀌면 알린다.</summary>
     public class Storage
     {
         public int Width { get; private set; }
         public int Height { get; private set; }
         private StorageSlot[,] slots;
 
-        public StorageSlot[,] Slots => slots;
+        /// <summary>칸의 내용이 바뀐 뒤에 알린다. 보관함을 보여 주는 화면이 받아 다시 그린다.</summary>
+        public event Action Changed;
 
         public Storage(int width, int height)
         {
@@ -29,13 +30,7 @@ namespace HBDinosaur_ER_Project.StorageSystem
             {
                 for (int y = 0; y < Height; y++)
                 {
-                    slots[x, y] = new StorageSlot
-                    {
-                        X = x,
-                        Y = y,
-                        ItemId = -1,
-                        Amount = 0
-                    };
+                    slots[x, y] = new StorageSlot(x, y);
                 }
             }
         }
@@ -43,7 +38,8 @@ namespace HBDinosaur_ER_Project.StorageSystem
         /// <summary>칸을 모두 비운 뒤 저장 자료의 아이템을 제자리에 채운다.</summary>
         public void LoadFromDB(List<StorageData> rows)
         {
-            ClearAll();
+            foreach (StorageSlot slot in slots)
+                slot.Clear();
 
             foreach (var row in rows)
             {
@@ -52,6 +48,8 @@ namespace HBDinosaur_ER_Project.StorageSystem
 
                 slots[row.X, row.Y].SetItem(row.ItemId, row.Quantity);
             }
+
+            Changed?.Invoke();
         }
         /// <summary>위치가 격자 범위 안인지 알려 준다.</summary>
         public bool IsValidPosition(int x, int y)
@@ -59,7 +57,7 @@ namespace HBDinosaur_ER_Project.StorageSystem
             return x >= 0 && x < Width && y >= 0 && y < Height;
         }
 
-        /// <summary>해당 칸을 주고 범위 밖이면 빈값을 준다.</summary>
+        /// <summary>해당 칸을 주고 범위 밖이면 빈값을 준다. 내용은 읽기만 하고, 바꿀 때는 보관함의 메서드를 쓴다.</summary>
         public StorageSlot GetSlot(int x, int y)
         {
             if (!IsValidPosition(x, y))
@@ -74,6 +72,7 @@ namespace HBDinosaur_ER_Project.StorageSystem
                 return;
 
             slots[x, y].SetItem(itemId, amount);
+            Changed?.Invoke();
         }
         /// <summary>범위 안에 있는 칸의 아이템을 비운다.</summary>
         public void ClearSlot(int x, int y)
@@ -82,12 +81,15 @@ namespace HBDinosaur_ER_Project.StorageSystem
                 return;
 
             slots[x, y].Clear();
+            Changed?.Invoke();
         }
         /// <summary>모든 칸을 비운다.</summary>
         public void ClearAll()
         {
             foreach (StorageSlot slot in slots)
                 slot.Clear();
+
+            Changed?.Invoke();
         }
 
         /// <summary>모든 칸의 아이템과 수량을 복사해 둔다.</summary>
@@ -104,6 +106,8 @@ namespace HBDinosaur_ER_Project.StorageSystem
         {
             foreach (StorageSlot slot in slots)
                 slot.SetItem(items[slot.X, slot.Y].itemId, items[slot.X, slot.Y].amount);
+
+            Changed?.Invoke();
         }
 
         /// <summary>모든 칸에 있는 해당 아이템 수를 합해 준다.</summary>
@@ -111,30 +115,13 @@ namespace HBDinosaur_ER_Project.StorageSystem
         {
             int count = 0;
 
-            for (int x = 0; x < Width; x++)
+            foreach (StorageSlot slot in slots)
             {
-                for (int y = 0; y < Height; y++)
-                {
-                    StorageSlot slot = slots[x, y];
-
-                    if (slot.ItemId == itemId)
-                    {
-                        Debug.Log($"[Storage] Found itemId={itemId} at ({x},{y}), amount={slot.Amount}");
-                        count += slot.Amount;
-                    }
-                }
+                if (slot.ItemId == itemId)
+                    count += slot.Amount;
             }
 
-            Debug.Log($"[Storage] GetItemCount itemId={itemId}, total={count}");
             return count;
-        }
-        /// <summary>해당 아이템이 요청한 수량 이상 있는지 알려 준다.</summary>
-        public bool HasItem(int itemId, int amount)
-        {
-            if (amount <= 0)
-                return true;
-
-            return GetItemCount(itemId) >= amount;
         }
         /// <summary>요청 수량까지 있는 만큼 빼고 실제로 뺀 수를 준다.</summary>
         public int RemoveItemUpTo(int itemId, int amount)
@@ -145,13 +132,10 @@ namespace HBDinosaur_ER_Project.StorageSystem
             int remaining = amount;
             int removed = 0;
 
-            for (int y = 0; y < Height; y++)
+            for (int y = 0; y < Height && remaining > 0; y++)
             {
-                for (int x = 0; x < Width; x++)
+                for (int x = 0; x < Width && remaining > 0; x++)
                 {
-                    if (remaining <= 0)
-                        return removed;
-
                     StorageSlot slot = slots[x, y];
 
                     if (slot.ItemId != itemId || slot.Amount <= 0)
@@ -170,15 +154,10 @@ namespace HBDinosaur_ER_Project.StorageSystem
                 }
             }
 
-            return removed;
-        }
-        /// <summary>수량이 충분할 때만 빼고 성공 여부를 알려 준다.</summary>
-        public bool RemoveItem(int itemId, int amount)
-        {
-            if (!HasItem(itemId, amount))
-                return false;
+            if (removed > 0)
+                Changed?.Invoke();
 
-            return RemoveItemUpTo(itemId, amount) == amount;
+            return removed;
         }
 
         /// <summary>기존 묶음부터 채워 넣고 다 못 넣으면 일부를 남긴 채 거짓을 준다.</summary>
@@ -193,51 +172,26 @@ namespace HBDinosaur_ER_Project.StorageSystem
 
             int maxStack = Mathf.Max(1, data.Value.MaxStack);
             int remaining = amount;
+            (int itemId, int amount)[] contents = CaptureInScanOrder();
 
-            // 1. 기존 같은 아이템 스택부터 채우기
-            for (int y = 0; y < Height; y++)
+            while (remaining > 0)
             {
-                for (int x = 0; x < Width; x++)
-                {
-                    StorageSlot slot = slots[x, y];
+                int index = ReceivingSlotPicker.Pick(contents, itemId, maxStack);
+                if (index < 0)
+                    break;
 
-                    if (slot.ItemId != itemId)
-                        continue;
+                int heldAmount = contents[index].itemId == itemId ? contents[index].amount : 0;
+                int addAmount = Mathf.Min(maxStack - heldAmount, remaining);
 
-                    if (slot.Amount >= maxStack)
-                        continue;
-
-                    int addAmount = Mathf.Min(maxStack - slot.Amount, remaining);
-                    slot.SetItem(itemId, slot.Amount + addAmount);
-
-                    remaining -= addAmount;
-
-                    if (remaining <= 0)
-                        return true;
-                }
+                contents[index] = (itemId, heldAmount + addAmount);
+                slots[index % Width, index / Width].SetItem(itemId, heldAmount + addAmount);
+                remaining -= addAmount;
             }
 
-            // 2. 빈 슬롯에 새로 넣기
-            for (int y = 0; y < Height; y++)
-            {
-                for (int x = 0; x < Width; x++)
-                {
-                    StorageSlot slot = slots[x, y];
+            if (remaining < amount)
+                Changed?.Invoke();
 
-                    if (slot.ItemId != -1 || slot.Amount > 0)
-                        continue;
-
-                    int addAmount = Mathf.Min(maxStack, remaining);
-                    slot.SetItem(itemId, addAmount);
-
-                    remaining -= addAmount;
-
-                    if (remaining <= 0)
-                        return true;
-                }
-            }
-
-            return false;
+            return remaining <= 0;
         }
         /// <summary>아이템이 든 칸들을 저장용 자료 목록으로 바꿔 준다.</summary>
         public List<StorageData> ExportToStorageData(StorageType storageType, int saveId)
@@ -272,5 +226,18 @@ namespace HBDinosaur_ER_Project.StorageSystem
             return exportedData;
         }
 
+        // 받을 칸을 고르는 순서(윗줄부터, 줄 안에서는 왼쪽부터)대로 칸의 내용을 늘어놓는다.
+        private (int itemId, int amount)[] CaptureInScanOrder()
+        {
+            var contents = new (int itemId, int amount)[Width * Height];
+
+            for (int y = 0; y < Height; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                    contents[y * Width + x] = (slots[x, y].ItemId, slots[x, y].Amount);
+            }
+
+            return contents;
+        }
     }
 }
